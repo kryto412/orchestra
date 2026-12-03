@@ -6,12 +6,12 @@ The main session conducts: it plans, decides and checks the result. Subagents pl
 
 | Job | Who |
 |---|---|
-| Planning and the final verdict | Main session |
+| Planning and the final verdict | Main session; Opus checks the plan for big code tasks |
 | Small edits and quick questions | Main session, no agents |
 | Writing code | `coder` (Sonnet) |
 | Chores: commands, files, data, drafts | `worker` (Sonnet) |
 | Reading docs, web pages and long files | `web-reader` (Haiku) |
-| Hard decisions, at most 2 per task | `advisor` (Opus) |
+| Plan check, plus hard decisions (at most 2 per task) | `advisor` (Opus) |
 
 ## Safety rules built in
 

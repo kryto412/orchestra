@@ -14,7 +14,7 @@ Goal: the same quality while spending as few Claude tokens as possible.
 
 | Job | Who | How |
 |---|---|---|
-| Plan, split the task, final verdict | Main session | Directly |
+| Plan, split the task, final verdict | Main session, with Opus checking the plan | See "Opus checks the plan" below the table |
 | Small edit: under ~30 lines, 1-2 files | Main session | Directly. A brief costs more than the edit |
 | Long code: new feature, 3+ files, ~150+ new lines, big refactor, test suites | Gemini Hydrogen | agy, see [references/agy.md](references/agy.md) |
 | Medium edit, or fallback when Hydrogen is unavailable or fails | Sonnet | `orchestra-agy:coder` agent |
@@ -27,6 +27,11 @@ Estimate new lines and files first. Under 150 lines and under 3 files: do it you
 Reading one file, a quick command or a plain question: do it directly. A subagent costs a cold start of tens of thousands of tokens.
 If the request is unclear, ask the user with multiple-choice options before splitting or delegating work.
 
+**Opus checks the plan.** Before starting code work that goes to another model or subagent (new feature, 3+ files, ~150+ new lines, big refactor, risky change):
+- If the main session is already running Opus (for example plan mode with `opusplan`), plan it yourself.
+- Otherwise draft a short plan and send it to the `orchestra-agy:advisor` agent (`advisor` if installed by copying): the goal, the steps and file split, constraints, open questions and only the snippets that matter. Ask for a verdict on the plan with reasons and risks, not code. Fix the plan before delegating.
+- This planning check happens once per task and does not count toward the consult cap in section 3.
+
 ## 2. Never delegate (main session only; ask the user before anything destructive)
 
 - Database schema or migrations
@@ -38,7 +43,7 @@ Never split UI or design work across several agents. One agent keeps the visual 
 
 ## 3. When to consult Opus
 
-Only for these, at most 2 consults per task unless the user approves more:
+Only for these, at most 2 consults per task (besides the planning check) unless the user approves more:
 - The same test or error has failed twice after fixes
 - A choice between architectures or libraries that is hard to reverse
 - A change in one of the risky areas in section 2

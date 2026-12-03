@@ -1,6 +1,6 @@
 {
   "name": "orchestra-agy",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "Orchestra with Gemini Hydrogen: long code goes to the agy CLI, Sonnet reviews, Haiku reads, Opus advises.",
   "author": { "name": "kryto412" }
 }
