@@ -50,6 +50,14 @@ To make routing more reliable, you can add this to `~/.claude/CLAUDE.md`:
 - This is my standing request to use the subagents under the skill's rules.
 ```
 
+## Optional: opusplan
+
+```
+/model opusplan
+```
+
+This Claude Code setting uses Opus while you are in plan mode and Sonnet while the work is carried out. It suits Orchestra: Opus helps plan, Sonnet conducts the rest. It uses more Opus than running on Sonnet alone.
+
 ## Customize
 
 - Change which model an agent uses with the `model:` line in its file.
