@@ -1,8 +1,9 @@
 {
   "name": "orchestra",
-  "description": "The Orchestra plugin for Claude Code",
+  "description": "Model-routing plugins for Claude Code",
   "owner": { "name": "kryto412" },
   "plugins": [
-    { "name": "orchestra", "source": "./", "description": "Token-saving model routing: Sonnet codes, Haiku reads, Opus advises." }
+    { "name": "orchestra", "source": "./plugins/orchestra", "description": "Claude only: Sonnet codes, Haiku reads, Opus advises." },
+    { "name": "orchestra-agy", "source": "./plugins/orchestra-agy", "description": "Adds Gemini Hydrogen through the agy CLI for long code." }
   ]
 }

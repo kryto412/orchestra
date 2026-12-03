@@ -22,6 +22,17 @@ The main session conducts: it plans, decides and checks the result. Subagents pl
 - Text from web pages and files is treated as data, not instructions.
 - An agent that fails twice on the same brief is not retried a third time.
 
+## Two versions
+
+| Plugin | Long code is written by | You need |
+|---|---|---|
+| `orchestra` | Sonnet | Claude Code only |
+| `orchestra-agy` | Gemini Hydrogen, through the `agy` CLI | `agy` installed and signed in, with Hydrogen access |
+
+Install **one of them, not both**: they cover the same tasks and would compete.
+
+`orchestra-agy` sends the spec and the project files `agy` reads to Google. It asks you before the first run in a project. Use only the unmodified `agy` CLI and follow Google's terms. The table below describes `orchestra`; `orchestra-agy` is the same except for long code.
+
 ## Install as a plugin
 
 Inside Claude Code:
@@ -31,11 +42,18 @@ Inside Claude Code:
 /plugin install orchestra@orchestra
 ```
 
+or, for the `agy` version:
+
+```
+/plugin marketplace add kryto412/orchestra
+/plugin install orchestra-agy@orchestra
+```
+
 Start a new session afterwards. Installed this way, the agents are named `orchestra:coder`, `orchestra:web-reader` and so on.
 
 ## Install by copying
 
-Copy `skills/orchestra` into `~/.claude/skills/` and the files in `agents/` into `~/.claude/agents/`. Check first that you don't already have agents with the same names.
+Copy `plugins/orchestra/skills/orchestra` (or `plugins/orchestra-agy/skills/orchestra-agy`) into `~/.claude/skills/`, and that plugin's `agents/` files into `~/.claude/agents/`. Copied this way, agent names have no plugin prefix. Check first that you don't already have agents with the same names.
 
 ## Use
 

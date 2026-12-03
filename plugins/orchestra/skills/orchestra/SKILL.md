@@ -79,7 +79,9 @@ An agent's report is a claim, not proof.
 
 After each orchestrated task, append one line to `~/.claude/orchestra/log.md` (create it with this header if missing):
 
-`| date | task | route | files | ~lines | tests | retries | fell back? | note |`
+`| date | task | route | files | ~lines | Hydrogen tokens (usage.total_tokens) | tests | retries | fell back? | note |`
+
+Put `-` in the Hydrogen tokens column.
 
 When the user asks "is Orchestra worth it?", read the log: which routes passed first time and which caused rework.
 
