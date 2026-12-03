@@ -1,0 +1,8 @@
+{
+  "name": "orchestra",
+  "description": "The Orchestra plugin for Claude Code",
+  "owner": { "name": "kryto412" },
+  "plugins": [
+    { "name": "orchestra", "source": "./", "description": "Token-saving model routing: Sonnet codes, Haiku reads, Opus advises." }
+  ]
+}

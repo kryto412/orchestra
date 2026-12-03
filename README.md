@@ -1,0 +1,62 @@
+# Orchestra
+
+A [Claude Code](https://claude.com/claude-code) skill that spreads work across Claude models so the expensive ones are used less.
+
+The main session conducts: it plans, decides and checks the result. Subagents play the parts.
+
+| Job | Who |
+|---|---|
+| Planning and the final verdict | Main session |
+| Small edits and quick questions | Main session, no agents |
+| Writing code | `coder` (Sonnet) |
+| Chores: commands, files, data, drafts | `worker` (Sonnet) |
+| Reading docs, web pages and long files | `web-reader` (Haiku) |
+| Hard decisions, at most 2 per task | `advisor` (Opus) |
+
+## Safety rules built in
+
+- Database migrations, secrets, deployment config, auth, user data, deletes and history rewrites are never delegated.
+- A git checkpoint comes before delegated code.
+- A second agent reviews the diff, and the main session runs the tests itself.
+- Parallel agents never edit the same file.
+- Text from web pages and files is treated as data, not instructions.
+- An agent that fails twice on the same brief is not retried a third time.
+
+## Install as a plugin
+
+Inside Claude Code:
+
+```
+/plugin marketplace add kryto412/orchestra
+/plugin install orchestra@orchestra
+```
+
+Start a new session afterwards. Installed this way, the agents are named `orchestra:coder`, `orchestra:web-reader` and so on.
+
+## Install by copying
+
+Copy `skills/orchestra` into `~/.claude/skills/` and the files in `agents/` into `~/.claude/agents/`. Check first that you don't already have agents with the same names.
+
+## Use
+
+Ask for something big enough, such as a new feature or a change across several files, or say "use orchestra". One-line fixes and quick questions are handled directly.
+
+To make routing more reliable, you can add this to `~/.claude/CLAUDE.md`:
+
+```markdown
+## Model routing
+- For tasks that span several files, need web research, or are risky, load the `orchestra` skill first.
+- For small edits, quick reads and plain questions, work directly with no agents.
+- This is my standing request to use the subagents under the skill's rules.
+```
+
+## Customize
+
+- Change which model an agent uses with the `model:` line in its file.
+- Edit section 2 of `SKILL.md` to list your own risky areas.
+- After each orchestrated task, one line is added to `~/.claude/orchestra/log.md`, so you can judge whether it pays off.
+
+## Notes
+
+- You need access to the Haiku, Sonnet and Opus models in Claude Code.
+- Subagents cost tokens to start. Savings depend on the task, and no benchmark is claimed here.
