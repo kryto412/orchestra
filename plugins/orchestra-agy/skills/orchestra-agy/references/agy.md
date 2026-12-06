@@ -29,7 +29,7 @@ AGY="$(command -v agy || ls ~/.gemini/bin/agy ~/.gemini/bin/agy.exe 2>/dev/null 
 ## Check the result
 1. Read only `status`, `error`, `usage.total_tokens` and the last part of `response` from the JSON, plus stderr. Never paste the whole output.
 2. Exit code 0 does not mean success. If agy could not get an approval it skips that step, still exits 0, and only notes it in stderr. Look for denied tools, then check the actual files.
-3. Continue with scope check, tests and review (SKILL.md section 4).
+3. Continue with scope check, tests and review (SKILL.md, steps 4-6).
 
 ## Quota
 If `status` is `ERROR` and the error or stderr mentions quota, rate limit or capacity, do not retry in a loop. Ask the user:

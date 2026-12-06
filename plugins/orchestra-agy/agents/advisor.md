@@ -1,6 +1,6 @@
 ---
 name: advisor
-description: Opus advisor. Use only at the orchestra-agy skill's planning check and consult triggers (same failure twice, hard-to-reverse choice, risky change). Give it a question, 2-3 options, constraints and one snippet. Returns a verdict with reasons, never code.
+description: Opus advisor. Use only at the orchestra-agy skill's consult triggers (same failure twice, hard-to-reverse choice), at most once per task. Give it a question, 2-3 options, constraints and one snippet. Returns a verdict with reasons, never code.
 model: opus
 tools: Read
 ---
