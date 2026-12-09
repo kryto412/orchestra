@@ -1,11 +1,11 @@
 ---
 name: orchestra-1-5
-description: Orchestra 1.5 for a Pro plan - Opus plans each big task, the Sonnet main session builds with a Haiku crew for searching and tests, every step passes a done-test before the next, and lessons carry over between tasks. Use for changes across 3+ files or about 150+ new lines, or when the user asks for Orchestra 1.5. Do not use for small edits, typos or questions.
+description: Orchestra 1.5 for a Pro plan - Opus plans each big task, the Sonnet main session builds and runs its own tests, a Haiku explorer maps the code, every step passes a done-test before the next, and lessons carry over between tasks. Use for changes across 3+ files or about 150+ new lines, or when the user asks for Orchestra 1.5. Do not use for small edits, typos or questions.
 ---
 
 # Orchestra 1.5
 
-Opus thinks, Sonnet builds, Haiku fetches and checks. The expensive model is paid once per task to plan, not to type. Every subagent is a cold start, so each one below has a fixed job and a limit.
+Opus thinks, Sonnet builds and checks, Haiku fetches. The expensive model is paid once per task to plan, not to type. Every subagent is a cold start, so each one below has a fixed job and a limit.
 
 **Privacy and terms:** whatever agy reads is sent to Google. Only run the unmodified `agy` CLI. Never read or forward its login tokens or route it through a proxy. Before the first agy run in a project, ask the user whether its code may be sent to Google.
 
@@ -16,9 +16,11 @@ Opus thinks, Sonnet builds, Haiku fetches and checks. The expensive model is pai
 | Write the plan | `planner` (Opus) | 1 per task |
 | Build, small and medium edits, review, final verdict | Main session (Sonnet) | - |
 | Long code: 3+ files, ~150+ new lines | Gemini Hydrogen via agy, see [references/agy.md](references/agy.md); if agy is missing or fails, the main session | - |
-| Run checks in the verify loop | `test-runner` (Haiku) | Any; the main session may run quick checks itself |
+| Run tests and checks | Main session, reading the full output | Never a subagent: it hides the failure details (Anthropic's subagents course found test-runner subagents performed worst) |
 | Web research across several pages | `web-reader` (Haiku) | 1 per question |
 | Stuck after the loop, or a hard-to-reverse choice | `advisor` (Opus) | 1 per task |
+
+Also keep in the main session any step that depends on what the previous step found. Subagents suit research, reviews and isolated reads, not step-by-step pipelines.
 
 Outside an orchestra task, the usual rule stands: no subagents for reads. For a hard task the user may switch to `/model opus`; never change the model yourself.
 
@@ -33,7 +35,7 @@ Database schema or migrations, env vars and secrets, auth, payments, user data, 
 5. **Plan:** one `planner` brief using [references/briefs.md](references/briefs.md): goal, constraints, decisions made, relevant lessons, the code map. Show the user the plan in a few lines and wait for a go if it changes more than they asked for.
 6. **Build step by step**, with the verify loop below. Steps marked main session only stay with you.
 7. **Scope check:** `git status --short` and `git diff --stat`; undo changes outside the plan's files.
-8. **Final checks:** build, type check, lint, tests, run by you or `test-runner`. Report the real output.
+8. **Final checks:** build, type check, lint, tests, run by you. Report the real output.
 9. **Review the diff yourself.** Add a read-only Sonnet reviewer only for auth, payments or database changes.
 
 ## Verify loop (every step)

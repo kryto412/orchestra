@@ -33,11 +33,6 @@ Lessons: [blog] `npm test` needs `DATABASE_URL` from `.env.test`.
 Code map: <the explorer's summary>
 Ask: approach, steps with files and a done-test each, risks, blocking questions. No code.
 
-## Example: test-runner
-Goal: Check step 2 of the plan.
-Run: `npm test -- slug` and `npm run lint` in `C:\path\to\project`.
-Done means: pass, or each failure with file:line and the error line.
-
 ## Example: web-reader
 Goal: Find what the Next.js docs say about caching of `fetch` in the App Router.
 Files you may edit: none, read-only.

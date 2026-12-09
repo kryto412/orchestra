@@ -18,7 +18,7 @@
     {
       "name": "orchestra-1-5",
       "source": "./plugins/orchestra-1-5",
-      "description": "Opus plans each big task, Sonnet builds, a Haiku crew searches and runs tests, every step passes a done-test, and lessons carry over."
+      "description": "Opus plans each big task, Sonnet builds and runs its own tests, a Haiku explorer maps the code, every step passes a done-test, and lessons carry over."
     }
   ]
 }
