@@ -14,6 +14,11 @@
       "name": "orchestra-agy",
       "source": "./plugins/orchestra-agy",
       "description": "Lean version with Gemini Hydrogen through the agy CLI for long code; suited to usage-limited plans."
+    },
+    {
+      "name": "orchestra-1-5",
+      "source": "./plugins/orchestra-1-5",
+      "description": "Opus plans each big task, Sonnet builds, a Haiku crew searches and runs tests, every step passes a done-test, and lessons carry over."
     }
   ]
 }

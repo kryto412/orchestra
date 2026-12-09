@@ -22,16 +22,19 @@ The main session conducts: it plans, decides and checks the result. Subagents pl
 - Text from web pages and files is treated as data, not instructions.
 - An agent that fails twice on the same brief is not retried a third time.
 
-## Two versions
+## Three versions
 
 | Plugin | Long code is written by | You need |
 |---|---|---|
 | `orchestra` | Sonnet | Claude Code only |
 | `orchestra-agy` | Gemini Hydrogen, through the `agy` CLI | `agy` installed and signed in, with Hydrogen access |
+| `orchestra-1-5` | The Sonnet main session, or `agy` if installed | Claude Code; `agy` optional |
 
-Install **one of them, not both**: they cover the same tasks and would compete.
+Install **only one of them**: they cover the same tasks and would compete.
 
 `orchestra-agy` sends the spec and the project files `agy` reads to Google. It asks you before the first run in a project. Use only the unmodified `agy` CLI and follow Google's terms. The table below describes `orchestra`. `orchestra-agy` (1.2) is leaner, for usage-limited plans: the Sonnet main session codes and reviews the diff itself, long code goes to `agy`, there is no Opus plan check, and the `advisor` is called at most once per task, only when stuck or before a hard-to-reverse choice.
+
+`orchestra-1-5` (1.5) plans with Opus once per task: a Haiku `explorer` maps the code, the Opus `planner` writes steps that each have a done-test, the Sonnet main session builds, and a Haiku `test-runner` checks each step. A step that fails twice goes to the `advisor` once, then to you. After each task it may add one line to `~/.claude/orchestra/lessons.md`, which it reads at the start of the next task.
 
 ## Install as a plugin
 
@@ -47,6 +50,13 @@ or, for the `agy` version:
 ```
 /plugin marketplace add kryto412/orchestra
 /plugin install orchestra-agy@orchestra
+```
+
+or, for 1.5:
+
+```
+/plugin marketplace add kryto412/orchestra
+/plugin install orchestra-1-5@orchestra
 ```
 
 Start a new session afterwards. Installed this way, the agents are named `orchestra:coder`, `orchestra:web-reader` and so on.
