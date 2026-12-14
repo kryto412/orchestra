@@ -77,7 +77,7 @@ It stops at once and says why on: agy missing or not signed in, a denied tool, a
 ### Removed
 
 - The `coder`, `worker` and `web-reader` agents from the plugin.
-- The `orchestra-agy` and `orchestra-1-5` plugins. One plugin remains, `orchestra`, version 2.0.0. The old ones stay in git history.
+- The `orchestra-agy` and `orchestra-1-5` plugins. One plugin remains, `orchestra-2-0` (shown as Orchestra 2.0), version 2.0.0; `orchestra` is replaced by it. The old ones stay in git history.
 
 ## Features
 
