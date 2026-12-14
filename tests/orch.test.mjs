@@ -384,3 +384,33 @@ test('a failing screenshot command is reported but the run stays passed', () => 
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /Screenshot failed: node nope\.js/);
 });
+
+// ---- review fixes
+
+test('a very long check output does not crash the fix round', () => {
+  const repo = makeRepo({
+    plan: planText({ checks: ['node long.js'] }),
+    extra: { 'long.js': "if (!require('fs').readFileSync('src.js','utf8').includes('good')) { console.log('x'.repeat(40000) + 'END'); process.exit(1); }" },
+  });
+  const r = run(repo, [bad, good]);
+  assert.equal(r.code, 0, r.out);
+  assert.ok(prompt(r.calls[1]).length < 8000);
+  assert.match(prompt(r.calls[1]), /END/);
+});
+
+test('ordinary stderr mentioning permission is not a denied tool', () => {
+  const r = run(makeRepo(), [{ ...good, stderr: 'Loaded settings (permission mode: default)\n' }]);
+  assert.equal(r.code, 0, r.out);
+});
+
+test('file names differing only in case are allowed on Windows', { skip: process.platform !== 'win32' }, () => {
+  const r = run(makeRepo({ plan: planText({ files: ['SRC.js'] }) }), [good]);
+  assert.equal(r.code, 0, r.out);
+});
+
+test('a note after a backticked file or check is ignored', async () => {
+  const { parsePlan } = await import('../plugins/orchestra-2-0/skills/orchestra-2-0/orch.mjs');
+  const plan = parsePlan(['## Files', '- `src.js` (edit)', '- lib/a.js (new)', '- app/(group)/page.js', '## Checks', '- `npm test` (unit)'].join('\n'));
+  assert.deepEqual(plan.files, ['src.js', 'lib/a.js', 'app/(group)/page.js']);
+  assert.deepEqual(plan.checks, ['npm test']);
+});

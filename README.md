@@ -42,6 +42,7 @@ Ask for something across 3 or more files, or say "use orchestra". Small edits ar
 ## Know before using
 
 - **The script runs Gemini's code before anyone has read it.** Do not use it where unreviewed code could touch real data, money or secrets.
+- A check that leaves a background process writing files can cause a false "outside the allowed files" stop: gitignore those files.
 - It stops if files outside the plan's list change, but it cannot see changes to ignored files other than root `.env*`.
 - Everything `agy` reads is sent to Google. Use only the unmodified `agy` CLI and follow Google's terms.
 - The script starts only from a clean git commit and never reverts anything.

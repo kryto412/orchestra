@@ -26,13 +26,14 @@ export function parsePlan(text) {
     if (heading) current = sections[heading[1].toLowerCase()] = [];
     else if (current) {
       const item = line.match(/^\s*-\s+(.+?)\s*$/);
-      if (item) current.push(item[1].replace(/^`(.*)`$/, '$1'));
+      // "`npm test` (unit)" means npm test: a note after the backticks is dropped.
+      if (item) current.push(item[1].match(/^`([^`]+)`/)?.[1] ?? item[1]);
     }
   }
   const shots = sections.screenshots || [];
   const output = shots.find((s) => /^output:/i.test(s));
   return {
-    files: (sections.files || []).map((f) => f.replace(/\\/g, '/').replace(/^\.\//, '')),
+    files: (sections.files || []).map((f) => f.replace(/\s+\([^)]*\)$/, '').replace(/\\/g, '/').replace(/^\.\//, '')),
     checks: sections.checks || [],
     shots: {
       commands: shots.filter((s) => s !== output),
@@ -70,7 +71,9 @@ function snapshot() {
 const changedBetween = (before, after) =>
   [...new Set([...before.keys(), ...after.keys()])].filter((f) => before.get(f) !== after.get(f));
 
-const allowed = (file, list) => list.some((entry) => (entry.endsWith('/') ? file.startsWith(entry) : file === entry));
+// Windows file names ignore case.
+const fold = (name) => (IS_WIN ? name.toLowerCase() : name);
+const allowed = (file, list) => list.map(fold).some((entry) => (entry.endsWith('/') ? fold(file).startsWith(entry) : fold(file) === entry));
 
 function killTree(child) {
   if (IS_WIN) spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F']);
@@ -121,7 +124,7 @@ function agyProblem(r, json) {
     if (/not found/i.test(detail) && !json) return 'agy not found';
     return json ? `agy failed: ${(json.error || detail).trim().slice(0, 300)}` : `agy returned no JSON: ${detail.trim().slice(0, 300)}`;
   }
-  const denied = r.stderr.split('\n').find((line) => /denied|permission/i.test(line));
+  const denied = r.stderr.split('\n').find((line) => /(tool|command|action)\b.*\b(denied|rejected)|\b(denied|rejected)\b.*\b(tool|command|action)\b/i.test(line));
   return denied ? `agy was denied a tool: ${denied.trim().slice(0, 200)}` : null;
 }
 
@@ -130,7 +133,8 @@ async function runChecks(checks) {
   for (const command of checks) {
     const r = await runProcess(command, [], { timeout, shell: true });
     if (r.code !== 0 || r.timedOut) {
-      const lines = `${r.stdout}${r.stderr}`.trim().split(/\r?\n/).slice(-30);
+      // Capped so the fix prompt always fits on a command line.
+      const lines = `${r.stdout}${r.stderr}`.trim().slice(-4000).split(/\r?\n/).slice(-30);
       if (r.timedOut) lines.unshift(`timed out after ${timeout / 1000}s`);
       return { ok: false, command, tail: lines.join('\n') };
     }

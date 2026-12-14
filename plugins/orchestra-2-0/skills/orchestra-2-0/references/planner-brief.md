@@ -39,6 +39,8 @@ The sign-up form shows "Email already used" under the field.
 - output: .orchestra/shots/
 ```
 
+- One path or command per item, with no notes after it.
+- Checks must not start watchers or background processes; files they produce should be gitignored.
 - **Files:** everything that may change. A trailing slash allows a whole folder. Include test files.
 - **Checks:** shell commands, cheapest first, on Windows run by `cmd.exe`. At least one must run the code. If the project has no test, a step must write one.
 - **Screenshots:** only for UI or video work, and only if the project can already produce images; otherwise leave the section out.
