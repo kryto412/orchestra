@@ -79,13 +79,36 @@ It stops at once and says why on: agy missing or not signed in, a denied tool, a
 - The `coder`, `worker` and `web-reader` agents from the plugin.
 - The `orchestra-agy` and `orchestra-1-5` plugins. One plugin remains, `orchestra`, version 2.0.0. The old ones stay in git history.
 
+## Features
+
+All are part of the script, so Claude spends no turns on them.
+
+- **Lessons to Gemini.** The script adds the lessons for this project and for "all" to every brief. When a fix round was needed, the summary shows the error so Claude can record a lesson.
+- **Screenshots.** For UI and video work the brief may give a command that writes images. The script runs it after the checks pass and lists the image paths, so Claude looks once. The project supplies the command; the script does not drive a browser or render video itself.
+- **Resume.** The script saves the run's state (conversation ID, round, checkpoint commit) in `.orchestra/run.json`. After a quota error or a stopped session, `--resume` continues it. It waits for the user to resume and never retries by itself.
+- **Stats.** `--stats` reads the usage log and shows runs, pass rate, fix rounds, minutes and Gemini tokens. Each run records whether the plan and map files were present.
+
+## Faster and smarter
+
+- The planner returns the brief itself, including the check commands, so Claude does not rewrite it.
+- Checks run cheapest first and stop at the first failure.
+- Fix rounds reuse the same agy conversation and send only the failing output.
+- Git checkpoint, file-scope check and logging are done by the script.
+
+No speed or quality multiple is promised. The old usage log is the comparison.
+
+## Build order
+
+1. The core loop, with its tests and one real run.
+2. Lessons, then resume, then stats, then screenshots, each with its own test.
+
 ## Known risk
 
 The script runs code Gemini wrote before Claude has read it. The allowed-files stop (step 3) limits what can change, but not what an allowed file does when run. Do not use the loop on a project where running unreviewed code could touch real data, money or secrets.
 
 ## Done means
 
-- The script's own tests pass, using a fake agy: pass first time, pass after one fix, fail after two, file outside the list, quota error, dirty git, missing plan or map.
+- The script's own tests pass, using a fake agy: pass first time, pass after one fix, fail after two, file outside the list, quota error, dirty git, missing plan or map, lessons added to the brief, resume after a quota error, stats from a sample log, screenshot command listed.
 - One real run with real agy where a failing check is sent back and fixed.
 - The next 3 real tasks are compared with the old usage log: fix rounds Claude had to do itself, and time. If it is not better, say so.
 - README rewritten, plugin validated, no personal details in the repo.
