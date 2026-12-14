@@ -30,7 +30,18 @@ Errors in Gemini's code go back to Gemini, not to Claude. Claude writes the brie
 ### Task sizes
 
 - **Small** (under 3 files and under about 150 new lines): not an Orchestra task. Claude just does it.
-- **Big:** Claude asks any open questions, writes one brief with its check commands, and runs the script.
+- **Big:** Claude asks any open questions, then the explorer maps the code, the planner writes the plan, Claude writes one brief with its check commands, and runs the script.
+
+### Explorer and planner
+
+Both stay. In 1.5 they worked when called but were often skipped, because nothing stopped a task from going ahead without them.
+
+- **Explorer (Haiku):** one call per big task, returning files, symbols and how they connect, saved to `.orchestra/map.md`. Skipped only for a project with no code yet, or when `graphify-out/` already answers.
+- **Planner (Opus):** one call per big task, returning steps with a check for each, saved to `.orchestra/plan.md`.
+- **Enforcement:** the script refuses to start without both files (the map may instead state why it was skipped). It can check that they exist, not who wrote them.
+- The skill says these two calls are part of the task, so a general "no subagents for reads" rule does not cancel them.
+
+The cost is one Opus call per big task, which uses more of the plan's limit than leaving it out.
 
 ### The brief
 
@@ -40,9 +51,9 @@ Goal, files Gemini may edit, files it must not touch, decisions already made, an
 
 One Node file with no dependencies.
 
-Input: the brief file, the list of allowed files, the check commands, the number of fix rounds (default 2).
+Input: the brief file, the plan and map files, the list of allowed files, the check commands, the number of fix rounds (default 2).
 
-1. Stop if git has uncommitted changes. This is the checkpoint.
+1. Stop if the plan or map file is missing, or git has uncommitted changes. The clean commit is the checkpoint.
 2. Run agy with the brief and record its conversation ID.
 3. Before running any check, stop if a file outside the allowed list changed, including package and lock files.
 4. Run the checks.
@@ -65,7 +76,6 @@ It stops at once and says why on: agy missing or not signed in, a denied tool, a
 
 ### Removed
 
-- The Opus planner and the Haiku explorer. Claude plans in the main session. For a hard task the user can switch models.
 - The `coder`, `worker` and `web-reader` agents from the plugin.
 - The `orchestra-agy` and `orchestra-1-5` plugins. One plugin remains, `orchestra`, version 2.0.0. The old ones stay in git history.
 
@@ -75,7 +85,7 @@ The script runs code Gemini wrote before Claude has read it. The allowed-files s
 
 ## Done means
 
-- The script's own tests pass, using a fake agy: pass first time, pass after one fix, fail after two, file outside the list, quota error, dirty git.
+- The script's own tests pass, using a fake agy: pass first time, pass after one fix, fail after two, file outside the list, quota error, dirty git, missing plan or map.
 - One real run with real agy where a failing check is sent back and fixed.
 - The next 3 real tasks are compared with the old usage log: fix rounds Claude had to do itself, and time. If it is not better, say so.
 - README rewritten, plugin validated, no personal details in the repo.
