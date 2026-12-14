@@ -101,6 +101,7 @@ Both are instructions in the skill, not script code.
 - Checks run cheapest first and stop at the first failure.
 - Fix rounds reuse the same agy conversation and send only the failing output.
 - Git checkpoint, file-scope check and logging are done by the script.
+- The script keeps the computer from idle sleep while it runs; it cannot stop a lid close.
 
 No speed or quality multiple is promised. The old usage log is the comparison.
 

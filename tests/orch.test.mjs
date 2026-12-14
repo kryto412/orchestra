@@ -48,7 +48,7 @@ function run(repo, script = [], args = [], env = {}) {
   const r = spawnSync(process.execPath, [ORCH, ...args], {
     cwd: repo.dir,
     encoding: 'utf8',
-    env: { ...process.env, ORCH_AGY: FAKE, ORCH_HOME: repo.home, FAKE_SCRIPT: scriptFile, FAKE_CALLS: callsFile, ...env },
+    env: { ...process.env, ORCH_NO_AWAKE: '1', ORCH_AGY: FAKE, ORCH_HOME: repo.home, FAKE_SCRIPT: scriptFile, FAKE_CALLS: callsFile, ...env },
   });
   const calls = fs.existsSync(callsFile)
     ? fs.readFileSync(callsFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l))
@@ -413,4 +413,35 @@ test('a note after a backticked file or check is ignored', async () => {
   const plan = parsePlan(['## Files', '- `src.js` (edit)', '- lib/a.js (new)', '- app/(group)/page.js', '## Checks', '- `npm test` (unit)'].join('\n'));
   assert.deepEqual(plan.files, ['src.js', 'lib/a.js', 'app/(group)/page.js']);
   assert.deepEqual(plan.checks, ['npm test']);
+});
+
+// ---- keep the computer awake
+
+const orch = () => import('../plugins/orchestra-2-0/skills/orchestra-2-0/orch.mjs');
+
+test('keep-awake is chosen per system and tied to this process', async () => {
+  const { awakeCommand } = await orch();
+  const [win, winArgs] = awakeCommand('win32', 4321);
+  assert.equal(win, 'powershell.exe');
+  assert.match(winArgs.join(' '), /SetThreadExecutionState\(\[uint32\]2147483649\)/);
+  assert.match(winArgs.join(' '), /Wait-Process -Id 4321/);
+  assert.deepEqual(awakeCommand('darwin', 4321), ['caffeinate', ['-i', '-w', '4321']]);
+  assert.equal(awakeCommand('linux', 4321), null);
+});
+
+test('Windows accepts the keep-awake request and it ends with the process', { skip: process.platform !== 'win32' }, async () => {
+  const { awakeCommand } = await orch();
+  const short = spawnSync(process.execPath, ['-e', ''], {});
+  assert.equal(short.status, 0);
+  // A process id that has already exited: the request is made, then the wait returns at once.
+  const [command, args] = awakeCommand('win32', short.pid);
+  const r = spawnSync(command, args, { encoding: 'utf8', timeout: 60000 });
+  assert.match(r.stdout, /awake/, r.stdout + r.stderr);
+});
+
+test('a run with keep-awake on finishes and leaves nothing waiting', () => {
+  const started = Date.now();
+  const r = run(makeRepo(), [good], [], { ORCH_NO_AWAKE: '' });
+  assert.equal(r.code, 0, r.out);
+  assert.ok(Date.now() - started < 30000);
 });

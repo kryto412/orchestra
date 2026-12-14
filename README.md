@@ -12,6 +12,8 @@ A [Claude Code](https://claude.com/claude-code) skill where Gemini writes the co
 | Read the result and the diff | Main Claude session |
 | One hard decision, if still stuck | `advisor` (Opus) |
 
+While it runs, the script stops the computer from sleeping on its own (Windows and macOS). Closing the lid or pressing the power button still puts it to sleep and can cut a run off.
+
 It also keeps a project file (goal, decisions, next step), sends your saved lessons to Gemini, can resume a stopped run, collects screenshots and keeps run statistics (`--stats`).
 
 ## You need

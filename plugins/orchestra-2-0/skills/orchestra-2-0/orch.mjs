@@ -42,6 +42,28 @@ export function parsePlan(text) {
   };
 }
 
+// A sleeping computer cuts an agy call off. This stops idle sleep only, not a closed lid or the power button.
+export function awakeCommand(platform, pid) {
+  if (platform === 'darwin') return ['caffeinate', ['-i', '-w', String(pid)]];
+  if (platform !== 'win32') return null;
+  // 2147483649 = ES_CONTINUOUS | ES_SYSTEM_REQUIRED. It holds while this PowerShell waits for us.
+  const script = [
+    "$k = Add-Type -Name Power -Namespace Orch -PassThru -MemberDefinition '[DllImport(\"kernel32.dll\")] public static extern uint SetThreadExecutionState(uint flags);'",
+    "if ($k::SetThreadExecutionState([uint32]2147483649)) { 'awake' }",
+    `Wait-Process -Id ${pid} -ErrorAction SilentlyContinue`,
+  ].join('; ');
+  return ['powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script]];
+}
+
+function keepAwake() {
+  const command = !process.env.ORCH_NO_AWAKE && awakeCommand(process.platform, process.pid);
+  if (!command) return () => {};
+  const child = spawn(command[0], command[1], { stdio: 'ignore', windowsHide: true });
+  child.on('error', () => { /* the run still works, the computer may just sleep */ });
+  child.unref();
+  return () => child.kill();
+}
+
 class Refuse extends Error {}
 
 function git(...args) {
@@ -245,10 +267,12 @@ async function main(argv) {
   const { planText, plan, map, state } = prepare(argv.includes('--resume'));
   const save = () => fs.writeFileSync(RUN, JSON.stringify(state));
   const started = Date.now();
+  const letSleep = keepAwake();
 
   const finish = (result, code, extra = {}) => {
     const minutes = Math.round((Date.now() - started) / 6000) / 10;
     logRun({ date: new Date().toISOString(), project: path.basename(process.cwd()), result, rounds: state.round, files: state.files.length, tokens: state.tokens, minutes, map });
+    letSleep();
     if (code !== 3) fs.rmSync(RUN, { force: true });
     console.log(`RESULT: ${result}`);
     if (extra.reason) console.log(`Reason: ${extra.reason}`);
