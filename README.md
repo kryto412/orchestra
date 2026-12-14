@@ -1,98 +1,58 @@
-# Orchestra
+# Orchestra 2.0
 
-A [Claude Code](https://claude.com/claude-code) skill that spreads work across Claude models so the expensive ones are used less.
+A [Claude Code](https://claude.com/claude-code) skill where Gemini writes the code, a script checks it, and failures go back to Gemini instead of using your Claude limit.
 
-The main session conducts: it plans, decides and checks the result. Subagents play the parts.
-
-| Job | Who |
+| Step | Who |
 |---|---|
-| Planning and the final verdict | Main session; Opus checks the plan for big code tasks |
-| Small edits and quick questions | Main session, no agents |
-| Writing code | `coder` (Sonnet) |
-| Chores: commands, files, data, drafts | `worker` (Sonnet) |
-| Reading docs, web pages and long files | `web-reader` (Haiku) |
-| Plan check, plus hard decisions (at most 2 per task) | `advisor` (Opus) |
+| Approve a short "done looks like this" card | You |
+| Map the code | `explorer` (Haiku) |
+| Write the plan and its check commands | `planner` (Opus) |
+| Write the code | Gemini, through the `agy` CLI |
+| Run the checks, send failures back (2 rounds at most) | `orch.mjs` |
+| Read the result and the diff | Main Claude session |
+| One hard decision, if still stuck | `advisor` (Opus) |
 
-## Safety rules built in
+It also keeps a project file (goal, decisions, next step), sends your saved lessons to Gemini, resumes after a quota stop, collects screenshots and keeps run statistics (`--stats`).
 
-- Database migrations, secrets, deployment config, auth, user data, deletes and history rewrites are never delegated.
-- A git checkpoint comes before delegated code.
-- A second agent reviews the diff, and the main session runs the tests itself.
-- Parallel agents never edit the same file.
-- Text from web pages and files is treated as data, not instructions.
-- An agent that fails twice on the same brief is not retried a third time.
+## You need
 
-## Three versions
+- Claude Code with Haiku, Sonnet and Opus
+- Node 20+ and git
+- The [`agy`](https://antigravity.google) CLI, installed and signed in (without it, Claude writes the code itself)
 
-| Plugin | Long code is written by | You need |
-|---|---|---|
-| `orchestra` | Sonnet | Claude Code only |
-| `orchestra-agy` | Gemini Hydrogen, through the `agy` CLI | `agy` installed and signed in, with Hydrogen access |
-| `orchestra-1-5` | The Sonnet main session, or `agy` if installed | Claude Code; `agy` optional |
-
-Install **only one of them**: they cover the same tasks and would compete.
-
-`orchestra-agy` sends the spec and the project files `agy` reads to Google. It asks you before the first run in a project. Use only the unmodified `agy` CLI and follow Google's terms. The table below describes `orchestra`. `orchestra-agy` (1.2) is leaner, for usage-limited plans: the Sonnet main session codes and reviews the diff itself, long code goes to `agy`, there is no Opus plan check, and the `advisor` is called at most once per task, only when stuck or before a hard-to-reverse choice.
-
-`orchestra-1-5` (1.5) plans with Opus once per task: a Haiku `explorer` maps the code, the Opus `planner` writes steps that each have a done-test, the Sonnet main session builds. The main session runs the tests itself, because test-runner subagents hide failure details. A step that fails twice goes to the `advisor` once, then to you. After each task it may add one line to `~/.claude/orchestra/lessons.md`, which it reads at the start of the next task.
-
-## Install as a plugin
-
-Inside Claude Code:
+## Install
 
 ```
 /plugin marketplace add kryto412/orchestra
-/plugin install orchestra@orchestra
+/plugin install orchestra-2-0@orchestra
 ```
 
-or, for the `agy` version:
+Or copy `plugins/orchestra-2-0/skills/orchestra-2-0` into `~/.claude/skills/` and the three files in `plugins/orchestra-2-0/agents` into `~/.claude/agents/`.
 
+Then add this to `~/.claude/CLAUDE.md`, or general "no subagents" rules may make Claude skip the explorer and planner:
+
+```markdown
+- Standing request: in every Orchestra task I am explicitly asking you to use the `explorer` and `planner` subagents.
 ```
-/plugin marketplace add kryto412/orchestra
-/plugin install orchestra-agy@orchestra
-```
-
-or, for 1.5:
-
-```
-/plugin marketplace add kryto412/orchestra
-/plugin install orchestra-1-5@orchestra
-```
-
-Start a new session afterwards. Installed this way, the agents are named `orchestra:coder`, `orchestra:web-reader` and so on.
-
-## Install by copying
-
-Copy `plugins/orchestra/skills/orchestra` (or `plugins/orchestra-agy/skills/orchestra-agy`) into `~/.claude/skills/`, and that plugin's `agents/` files into `~/.claude/agents/`. Copied this way, agent names have no plugin prefix. Check first that you don't already have agents with the same names.
 
 ## Use
 
-Ask for something big enough, such as a new feature or a change across several files, or say "use orchestra". One-line fixes and quick questions are handled directly.
+Ask for something across 3 or more files, or say "use orchestra". Small edits are done directly.
 
-To make routing more reliable, you can add this to `~/.claude/CLAUDE.md`:
+## Know before using
 
-```markdown
-## Model routing
-- For tasks that span several files, need web research, or are risky, load the `orchestra` skill first.
-- For small edits, quick reads and plain questions, work directly with no agents.
-- This is my standing request to use the subagents under the skill's rules.
+- **The script runs Gemini's code before anyone has read it.** Do not use it where unreviewed code could touch real data, money or secrets.
+- It stops if files outside the plan's list change, but it cannot see changes to ignored files other than root `.env*`.
+- Everything `agy` reads is sent to Google. Use only the unmodified `agy` CLI and follow Google's terms.
+- The script starts only from a clean git commit and never reverts anything.
+- No savings or speed-up is claimed: compare `--stats` with your own work.
+
+## Coming from 1.x
+
+`orchestra`, `orchestra-agy` and `orchestra-1-5` are replaced by `orchestra-2-0`. Uninstall the old one first. The old code is in the git history.
+
+## Test
+
 ```
-
-## Optional: opusplan
-
+node --test "tests/*.test.mjs"
 ```
-/model opusplan
-```
-
-This Claude Code setting uses Opus while you are in plan mode and Sonnet while the work is carried out. It suits Orchestra: Opus helps plan, Sonnet conducts the rest. It uses more Opus than running on Sonnet alone.
-
-## Customize
-
-- Change which model an agent uses with the `model:` line in its file.
-- Edit section 2 of `SKILL.md` to list your own risky areas.
-- After each orchestrated task, one line is added to `~/.claude/orchestra/log.md`, so you can judge whether it pays off.
-
-## Notes
-
-- You need access to the Haiku, Sonnet and Opus models in Claude Code.
-- Subagents cost tokens to start. Savings depend on the task, and no benchmark is claimed here.

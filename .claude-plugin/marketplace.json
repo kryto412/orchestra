@@ -1,24 +1,14 @@
 {
   "name": "orchestra",
-  "description": "Model-routing plugins for Claude Code",
+  "description": "Gemini builds, a script checks, Claude judges",
   "owner": {
     "name": "kryto412"
   },
   "plugins": [
     {
-      "name": "orchestra",
-      "source": "./plugins/orchestra",
-      "description": "Claude only: Sonnet codes, Haiku reads, Opus advises."
-    },
-    {
-      "name": "orchestra-agy",
-      "source": "./plugins/orchestra-agy",
-      "description": "Lean version with Gemini Hydrogen through the agy CLI for long code; suited to usage-limited plans."
-    },
-    {
-      "name": "orchestra-1-5",
-      "source": "./plugins/orchestra-1-5",
-      "description": "Opus plans each big task, Sonnet builds and runs its own tests, a Haiku explorer maps the code, every step passes a done-test, and lessons carry over."
+      "name": "orchestra-2-0",
+      "source": "./plugins/orchestra-2-0",
+      "description": "Haiku maps, Opus plans, Gemini builds, and a script sends failing checks back until they pass."
     }
   ]
 }

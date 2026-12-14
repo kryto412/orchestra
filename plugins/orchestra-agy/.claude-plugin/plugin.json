@@ -1,8 +1,0 @@
-{
-  "name": "orchestra-agy",
-  "version": "1.2.0",
-  "description": "Lean Orchestra with Gemini Hydrogen: the Sonnet main session codes and reviews, long code goes to the agy CLI, Opus is consulted only when stuck.",
-  "author": {
-    "name": "kryto412"
-  }
-}
