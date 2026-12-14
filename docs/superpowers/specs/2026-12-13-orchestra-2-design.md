@@ -66,7 +66,7 @@ It stops at once and says why on: agy missing or not signed in, a denied tool, a
 
 - **Passed:** Claude reads the diff. For visual work it also looks at screenshots or frames.
 - **Failed:** Claude reads the failing lines and fixes them itself, at most 2 times. Then one Opus `advisor` call. Then it stops and explains the root cause.
-- **No agy:** Claude writes the code itself and runs the same checks.
+- **agy stopped or missing** (quota, sign-in, timeout, denied tool): Claude says so and finishes the plan itself with the same checks, without waiting. `--resume` is used only if the user chooses to wait. This uses Claude's limit.
 
 ### Kept from 1.5
 

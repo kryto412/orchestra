@@ -12,13 +12,13 @@ A [Claude Code](https://claude.com/claude-code) skill where Gemini writes the co
 | Read the result and the diff | Main Claude session |
 | One hard decision, if still stuck | `advisor` (Opus) |
 
-It also keeps a project file (goal, decisions, next step), sends your saved lessons to Gemini, resumes after a quota stop, collects screenshots and keeps run statistics (`--stats`).
+It also keeps a project file (goal, decisions, next step), sends your saved lessons to Gemini, can resume a stopped run, collects screenshots and keeps run statistics (`--stats`).
 
 ## You need
 
 - Claude Code with Haiku, Sonnet and Opus
 - Node 20+ and git
-- The [`agy`](https://antigravity.google) CLI, installed and signed in (without it, Claude writes the code itself)
+- The [`agy`](https://antigravity.google) CLI, installed and signed in (if it is missing or stops, for example on quota, Claude writes the code itself)
 
 ## Install
 
