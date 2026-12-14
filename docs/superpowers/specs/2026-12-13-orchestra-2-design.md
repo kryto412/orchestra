@@ -88,6 +88,13 @@ All are part of the script, so Claude spends no turns on them.
 - **Resume.** The script saves the run's state (conversation ID, round, checkpoint commit) in `.orchestra/run.json`. After a quota error or a stopped session, `--resume` continues it. It waits for the user to resume and never retries by itself.
 - **Stats.** `--stats` reads the usage log and shows runs, pass rate, fix rounds, minutes and Gemini tokens. Each run records whether the plan and map files were present.
 
+## Done card and project file
+
+Both are instructions in the skill, not script code.
+
+- **Done card.** Before the explorer runs, Claude shows a few lines: what the user will see, what is left out, and any example the user gave (their words or file, not a retelling). The user approves it. The explorer, planner and Gemini brief all include it unchanged.
+- **Project file.** `.orchestra/project.md` holds the goal, decisions made and the next step, at most 30 lines. Claude reads it when a task starts and updates it when the task ends. It stays out of git, like the rest of `.orchestra/`.
+
 ## Faster and smarter
 
 - The planner returns the brief itself, including the check commands, so Claude does not rewrite it.
@@ -100,7 +107,8 @@ No speed or quality multiple is promised. The old usage log is the comparison.
 ## Build order
 
 1. The core loop, with its tests and one real run.
-2. Lessons, then resume, then stats, then screenshots, each with its own test.
+2. The done card and project file.
+3. Lessons, then resume, then stats, then screenshots, each with its own test.
 
 ## Known risk
 
