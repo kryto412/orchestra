@@ -10,7 +10,7 @@ Gemini writes the code. A script checks it and sends errors back to Gemini. You 
 **Privacy:** whatever agy reads is sent to Google, and it can read files outside the project folder. Run only the unmodified `agy` CLI. Never read or forward its login tokens.
 
 ## Size the task
-- **Small** (under 3 files and under about 150 new lines): not an Orchestra task. Just do it.
+- **Small** (under 3 files and under about 150 new lines): not an Orchestra task. Just do it. The user's own instructions may set a lower limit; follow theirs.
 - **Big:** follow the steps below.
 
 ## Explorer and planner are part of the task
