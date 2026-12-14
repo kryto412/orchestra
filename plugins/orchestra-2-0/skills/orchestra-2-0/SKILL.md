@@ -7,7 +7,7 @@ description: Orchestra 2.0 - Haiku maps the code, Opus plans, Gemini builds thro
 
 Gemini writes the code. A script checks it and sends errors back to Gemini. You write no fixes unless that fails.
 
-**Privacy:** whatever agy reads is sent to Google. Run only the unmodified `agy` CLI. Never read or forward its login tokens.
+**Privacy:** whatever agy reads is sent to Google, and it can read files outside the project folder. Run only the unmodified `agy` CLI. Never read or forward its login tokens.
 
 ## Size the task
 - **Small** (under 3 files and under about 150 new lines): not an Orchestra task. Just do it.
@@ -36,7 +36,7 @@ Do these yourself, and ask before anything destructive: database schema or migra
 Read the plan's check commands before running: the script executes them.
 
 ## After the script
-- **PASSED:** read the diff yourself. Open the listed images for UI or video work, once. If the plan added a test, read it before trusting it.
+- **PASSED:** read the diff yourself, and look for values hard-coded just to satisfy a check. Open the listed images for UI or video work, once. If the plan added a test, read it before trusting it.
 - **FAILED:** fix the failing lines yourself, at most 2 times, rerunning the checks. Still failing: one `advisor` brief with the error, what you tried and 2-3 options. Still failing: stop and explain the root cause.
 - **STOPPED because of agy** (quota, sign-in, timeout, denied tool, any exit code 3): do not wait. Tell the user in one line, then finish the task yourself from `.orchestra/plan.md`: read what agy already changed, write the rest, stay inside the listed files and run the same checks, with the same 2 fixes and `advisor` limit as above. Then delete `.orchestra/run.json`. Use `--resume` instead only if the user says to wait for Gemini.
 - **STOPPED, outside the allowed files:** show the user what changed. Do not revert without asking.
