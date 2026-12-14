@@ -1,0 +1,86 @@
+# Orchestra 2.0 design
+
+## Why
+
+Orchestra 1.5 has four problems:
+
+- Gemini's code often does not run, and Claude spends its turns finding and fixing that.
+- This uses up Claude usage on a Pro plan.
+- Tasks take too long.
+- There are three versions and many roles, so steps get skipped.
+
+## Goal
+
+Errors in Gemini's code go back to Gemini, not to Claude. Claude writes the brief and judges the result.
+
+## Non-goals
+
+- Not a paid product.
+- No parallel agents, no dashboard, no background service.
+- No automatic judging of how a UI or video looks. A person or Claude still looks at it.
+
+## Approaches
+
+- **A. Trim 1.5.** Optional planner and explorer, stricter brief. Fastest, but Claude still fixes the errors.
+- **B. Check-and-return loop (chosen).** A script runs Gemini, runs the checks and sends failures back to Gemini. It targets all four problems. It needs a script that must itself be tested, and the savings are unproven until measured.
+- **C. Gemini also plans and reviews.** Lowest Claude usage, weakest quality, which is already the main complaint.
+
+## How it works
+
+### Task sizes
+
+- **Small** (under 3 files and under about 150 new lines): not an Orchestra task. Claude just does it.
+- **Big:** Claude asks any open questions, writes one brief with its check commands, and runs the script.
+
+### The brief
+
+Goal, files Gemini may edit, files it must not touch, decisions already made, and **check commands**. Every brief has at least one check that actually runs the code. A syntax check alone does not count. If the project has no test, the brief asks Gemini to write one and Claude reads that test before trusting it.
+
+### The script: `orch.mjs`
+
+One Node file with no dependencies.
+
+Input: the brief file, the list of allowed files, the check commands, the number of fix rounds (default 2).
+
+1. Stop if git has uncommitted changes. This is the checkpoint.
+2. Run agy with the brief and record its conversation ID.
+3. Before running any check, stop if a file outside the allowed list changed, including package and lock files.
+4. Run the checks.
+5. On failure, send the end of the error output to the same agy conversation and go to step 3. At most 2 fix rounds.
+6. Print a short summary: passed or failed, rounds used, files changed, failing lines, Gemini tokens. Add one line to the usage log.
+
+It stops at once and says why on: agy missing or not signed in, a denied tool, a quota error, or a timeout. It never passes `--dangerously-skip-permissions` and never reverts anything.
+
+### After the script
+
+- **Passed:** Claude reads the diff. For visual work it also looks at screenshots or frames.
+- **Failed:** Claude reads the failing lines and fixes them itself, at most 2 times. Then one Opus `advisor` call. Then it stops and explains the root cause.
+- **No agy:** Claude writes the code itself and runs the same checks.
+
+### Kept from 1.5
+
+- Never delegated: database changes, secrets, auth, payments, user data, deletes, git history.
+- The lessons file, read at the start of a task.
+- A privacy line: whatever agy reads is sent to Google.
+
+### Removed
+
+- The Opus planner and the Haiku explorer. Claude plans in the main session. For a hard task the user can switch models.
+- The `coder`, `worker` and `web-reader` agents from the plugin.
+- The `orchestra-agy` and `orchestra-1-5` plugins. One plugin remains, `orchestra`, version 2.0.0. The old ones stay in git history.
+
+## Known risk
+
+The script runs code Gemini wrote before Claude has read it. The allowed-files stop (step 3) limits what can change, but not what an allowed file does when run. Do not use the loop on a project where running unreviewed code could touch real data, money or secrets.
+
+## Done means
+
+- The script's own tests pass, using a fake agy: pass first time, pass after one fix, fail after two, file outside the list, quota error, dirty git.
+- One real run with real agy where a failing check is sent back and fixed.
+- The next 3 real tasks are compared with the old usage log: fix rounds Claude had to do itself, and time. If it is not better, say so.
+- README rewritten, plugin validated, no personal details in the repo.
+
+## Left to the builder
+
+- agy's JSON field names for the conversation ID and token count. Check against a real run first. If there is no ID, use `--continue`.
+- The script's argument format and summary wording.
