@@ -1,6 +1,6 @@
 {
   "name": "orchestra-1-5",
-  "version": "1.5.1",
+  "version": "1.5.2",
   "description": "Orchestra 1.5: Opus plans each big task, the Sonnet main session builds and runs its own tests with a Haiku explorer mapping the code, every step passes a done-test, and lessons carry over between tasks.",
   "author": {
     "name": "kryto412"

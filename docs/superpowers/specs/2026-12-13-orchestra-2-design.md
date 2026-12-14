@@ -34,7 +34,7 @@ Errors in Gemini's code go back to Gemini, not to Claude. Claude writes the brie
 
 ### Explorer and planner
 
-Both stay. In 1.5 they worked when called but were often skipped, because nothing stopped a task from going ahead without them.
+Both stay. In 1.5 they were skipped because general rules (the app says not to spawn agents unless asked; the user's own settings said no subagents for reads) outweighed the skill, and nothing checked. The skill therefore states that invoking it is the request for both, and the README tells users to add the same standing request to their `CLAUDE.md`.
 
 - **Explorer (Haiku):** one call per big task, returning files, symbols and how they connect, saved to `.orchestra/map.md`. Skipped only for a project with no code yet, or when `graphify-out/` already answers.
 - **Planner (Opus):** one call per big task, returning steps with a check for each, saved to `.orchestra/plan.md`.
