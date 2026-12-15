@@ -126,7 +126,7 @@ function agyCommand(args) {
 }
 
 async function callAgy(prompt, conversationId) {
-  const args = ['-p', prompt, '--model', MODEL, '--output-format', 'json', '--print-timeout', '20m'];
+  const args = ['-p', prompt, '--model', process.env.ORCH_MODEL || MODEL, '--output-format', 'json', '--print-timeout', '20m'];
   if (conversationId) args.push('--conversation', conversationId);
   const [command, argv] = agyCommand(args);
   const timeout = Number(process.env.ORCH_AGY_TIMEOUT_MS) || 21 * 60 * 1000;

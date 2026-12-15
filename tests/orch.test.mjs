@@ -445,3 +445,12 @@ test('a run with keep-awake on finishes and leaves nothing waiting', () => {
   assert.equal(r.code, 0, r.out);
   assert.ok(Date.now() - started < 30000);
 });
+
+// ---- choosing the Gemini model
+
+test('ORCH_MODEL changes the model passed to agy; the default is Hydrogen High', () => {
+  const chosen = run(makeRepo(), [good], [], { ORCH_MODEL: 'gemini-4-hydrogen-medium' });
+  assert.equal(chosen.calls[0][chosen.calls[0].indexOf('--model') + 1], 'gemini-4-hydrogen-medium');
+  const usual = run(makeRepo(), [good]);
+  assert.equal(usual.calls[0][usual.calls[0].indexOf('--model') + 1], 'gemini-4-hydrogen-high');
+});
