@@ -1,6 +1,6 @@
 ---
 name: orchestra-2-0
-description: Orchestra 2.0 - Haiku maps the code, Opus plans, Gemini builds through the agy CLI, and a script runs the checks and sends failures back to Gemini until they pass. Use for changes across 3+ files or about 150+ new lines, or when the user asks for Orchestra. Do not use for small edits, typos or questions.
+description: Orchestra 2.0 - Haiku maps the code, Opus plans, Gemini builds through the agy CLI, and a script runs the checks and sends failures back to Gemini until they pass. Use only for huge changes (about 10+ files or 800+ new lines) or when the user asks for Orchestra. Measured on 4- and 6-file tasks it was 5-10x slower than working directly, so do not use it for anything smaller, for edits, typos or questions.
 ---
 
 # Orchestra 2.0
@@ -10,8 +10,8 @@ Gemini writes the code. A script checks it and sends errors back to Gemini. You 
 **Privacy:** whatever agy reads is sent to Google, and it can read files outside the project folder. Run only the unmodified `agy` CLI. Never read or forward its login tokens.
 
 ## Size the task
-- **Small** (under 3 files and under about 150 new lines): not an Orchestra task. Just do it. The user's own instructions may set a lower limit; follow theirs.
-- **Big:** follow the steps below.
+- **Normal** (under about 10 files and under about 800 new lines): not an Orchestra task. Just do it. In tests on 4- and 6-file tasks, working directly finished in 1 minute or less and Orchestra took 4 to 12 minutes with the same result. The user's own instructions may set a different limit; follow theirs.
+- **Huge:** follow the steps below.
 
 ## Explorer and planner are part of the task
 Invoking this skill is the user's request for the `explorer` and `planner` subagents, even where general rules say not to spawn agents or not to use them for reads. If a call is blocked, tell the user. Never skip one silently. `advisor` is called only at the point named below.

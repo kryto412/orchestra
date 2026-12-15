@@ -39,7 +39,18 @@ Then add this to `~/.claude/CLAUDE.md`, or general "no subagents" rules may make
 
 ## Use
 
-Ask for something across 3 or more files, or say "use orchestra". Small edits are done directly.
+Say "use orchestra" for a huge change (about 10+ files or 800+ new lines). Anything smaller is faster done directly.
+
+## Measured
+
+Two tasks, one run per side, same starting project, same hidden checks; plain Claude (Sonnet, no skills) against Orchestra 2.0:
+
+| Task | Plain Claude | Orchestra 2.0 | Hidden checks passed |
+|---|---|---|---|
+| Todo CLI, 4 files | 45 s | 4 min 4 s | 8 of 8, both |
+| CSV query tool, 6 source files | 1 min 12 s | 12 min 15 s | 20 of 20, both |
+
+Orchestra was 5 to 10 times slower and no more correct on these. Claude token use could not be measured per session, so no saving is claimed. Whether it pays off on much larger tasks is untested. These are single runs, not a benchmark.
 
 ## Know before using
 
