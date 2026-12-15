@@ -31,7 +31,7 @@ It also keeps a project file (goal, decisions, next step), sends your saved less
 
 Or copy `plugins/orchestra-2-0/skills/orchestra-2-0` into `~/.claude/skills/` and the three files in `plugins/orchestra-2-0/agents` into `~/.claude/agents/`.
 
-To use another Gemini model, set `ORCH_MODEL` (for example `gemini-4-hydrogen-medium`; `agy models` lists them). In one test on the CSV task, Medium with a "keep it minimal" line in the plan built it in 4.9 minutes instead of 10.1 with the same hidden checks passed; that is a single run.
+The default model is `gemini-4-hydrogen-medium`, and every brief tells Gemini to build only what is listed. In one test on the CSV task this built it in 4.9 minutes instead of 10.1 (High, no such line) with the same 20 hidden checks passed; that is a single run. To use another model, set `ORCH_MODEL` (for example `gemini-4-hydrogen-high`; `agy models` lists them).
 
 Then add this to `~/.claude/CLAUDE.md`, or general "no subagents" rules may make Claude skip the explorer and planner:
 

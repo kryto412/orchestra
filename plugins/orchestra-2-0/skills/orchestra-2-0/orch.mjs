@@ -9,14 +9,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const MODEL = 'gemini-4-hydrogen-high';
+const MODEL = 'gemini-4-hydrogen-medium';
 const MAX_PROMPT = 24000; // Windows limits a command line to about 32k characters
 const IS_WIN = process.platform === 'win32';
 const HOME = process.env.ORCH_HOME || path.join(os.homedir(), '.claude', 'orchestra');
 const PLAN = '.orchestra/plan.md';
 const MAP = '.orchestra/map.md';
 const RUN = '.orchestra/run.json';
-const RULES = 'Edit only the files listed under "## Files". Do not open .env files or anything with secrets. Do not run git commands. Do not install packages or download anything.';
+const RULES = 'Edit only the files listed under "## Files". Do not open .env files or anything with secrets. Do not run git commands. Do not install packages or download anything. Build only the behaviour listed: no extra features or options, and a few focused tests per feature.';
 
 export function parsePlan(text) {
   const sections = {};
