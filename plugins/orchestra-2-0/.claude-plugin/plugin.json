@@ -1,7 +1,7 @@
 {
   "name": "orchestra-2-0",
-  "version": "2.0.5",
-  "description": "Orchestra 2.0: Haiku maps the code, Opus plans, Gemini builds, and a script runs the checks and sends failures back until they pass.",
+  "version": "2.1.0",
+  "description": "Orchestra 2.1: Haiku maps the code, Astra or Opus plans, up to 3 Gemini builders work at once, and a script runs the checks and sends failures back until they pass.",
   "author": {
     "name": "kryto412"
   }

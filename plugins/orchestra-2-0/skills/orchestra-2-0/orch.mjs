@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Orchestra 2.0: run agy on a plan, check its code, send failures back to it.
-// Usage, from the project root: node orch.mjs [--rounds N] [--resume] [--stats]
+// Orchestra 2.1: run Gemini (agy) or Astra (codex) on a plan, check the code, send failures back.
+// Usage, from the project root: node orch.mjs [--rounds N] [--resume] [--stats] [--status] [--undo [--yes]]
 // Exit codes: 0 passed, 1 checks still failing, 2 refused to start, 3 agy problem, 4 scope violation.
 import { spawn, spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
@@ -9,22 +9,55 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const MODEL = 'gemini-4-hydrogen-medium';
+const MODEL = 'gemini-helium-medium';
+const ASTRA = 'gpt-6.3-astra';
+const LEVELS = ['low', 'medium', 'high', 'xhigh'];
+const FAMILIES = { helium: 'gemini-helium', hydrogen: 'gemini-4-hydrogen' };
+const MAX_PARTS = 3;
+const LOW_LIMIT = 25; // percent of the Gemini limit: warn below this
+const NO_LIMIT = 5; // and do not start Gemini below this
 const MAX_PROMPT = 24000; // Windows limits a command line to about 32k characters
 const IS_WIN = process.platform === 'win32';
 const HOME = process.env.ORCH_HOME || path.join(os.homedir(), '.claude', 'orchestra');
 const PLAN = '.orchestra/plan.md';
 const MAP = '.orchestra/map.md';
 const RUN = '.orchestra/run.json';
+const LAST = '.orchestra/last.json';
+const STATUS = '.orchestra/status.json';
+const REPORT = '.orchestra/report.md';
+const REVIEW = '.orchestra/review.md';
 const RULES = 'Edit only the files listed under "## Files". Do not open .env files or anything with secrets. Do not run git commands. Do not install packages or download anything. Build only the behaviour listed: no extra features or options, and a few focused tests per feature.';
+
+// "helium low" -> gemini-helium-low. Null when the line cannot be read.
+export function geminiModel(line) {
+  const match = line.trim().replace(/`/g, '').toLowerCase().match(/^(helium|hydrogen)[\s-]+(low|medium|high|xhigh)$/);
+  return match ? `${FAMILIES[match[1]]}-${match[2]}` : null;
+}
+
+// One thinking level up; above Helium's top comes Hydrogen's.
+export function stronger(model) {
+  const match = model.match(/^(gemini-helium|gemini-4-hydrogen)-(low|medium|high|xhigh)$/);
+  if (!match) return null;
+  const next = LEVELS[LEVELS.indexOf(match[2]) + 1];
+  if (next) return `${match[1]}-${next}`;
+  return match[1] === FAMILIES.helium ? `${FAMILIES.hydrogen}-xhigh` : null;
+}
+
+const cleanPath = (file) => file.replace(/\s+\([^)]*\)$/, '').replace(/\\/g, '/').replace(/^\.\//, '');
 
 export function parsePlan(text) {
   const sections = {};
+  const raw = {};
   let current = null;
+  let name = null;
   for (const line of text.split(/\r?\n/)) {
     const heading = line.match(/^##\s+(.+?)\s*$/);
-    if (heading) current = sections[heading[1].toLowerCase()] = [];
-    else if (current) {
+    if (heading) {
+      name = heading[1].toLowerCase();
+      current = sections[name] = [];
+      raw[name] = [];
+    } else if (current) {
+      raw[name].push(line);
       const item = line.match(/^\s*-\s+(.+?)\s*$/);
       // "`npm test` (unit)" means npm test: a note after the backticks is dropped.
       if (item) current.push(item[1].match(/^`([^`]+)`/)?.[1] ?? item[1]);
@@ -32,8 +65,16 @@ export function parsePlan(text) {
   }
   const shots = sections.screenshots || [];
   const output = shots.find((s) => /^output:/i.test(s));
+  // "- a.js, b.js: what to build" for each builder that may work at the same time.
+  const parts = (raw.parallel || []).flatMap((line) => {
+    const item = line.match(/^\s*-\s+(.+?):\s+(.+?)\s*$/);
+    return item ? [{ files: item[1].replace(/`/g, '').split(',').map((f) => cleanPath(f.trim())), task: item[2] }] : [];
+  });
   return {
-    files: (sections.files || []).map((f) => f.replace(/\s+\([^)]*\)$/, '').replace(/\\/g, '/').replace(/^\.\//, '')),
+    files: (sections.files || []).map(cleanPath),
+    model: sections.model?.[0] ?? null,
+    card: (raw['done card'] || []).join('\n').trim(),
+    parts,
     checks: sections.checks || [],
     shots: {
       commands: shots.filter((s) => s !== output),
@@ -62,6 +103,30 @@ function keepAwake() {
   child.on('error', () => { /* the run still works, the computer may just sleep */ });
   child.unref();
   return () => child.kill();
+}
+
+// A Windows notification with a sound. Only ever given the script's own result words.
+export function alertCommand(platform, result) {
+  if (platform !== 'win32') return null;
+  const script = [
+    'Add-Type -AssemblyName System.Windows.Forms, System.Drawing',
+    '$n = New-Object System.Windows.Forms.NotifyIcon',
+    '$n.Icon = [System.Drawing.SystemIcons]::Information',
+    '$n.Visible = $true',
+    `$n.ShowBalloonTip(8000, 'Orchestra', 'Orchestra: ${result}', 'Info')`,
+    '[System.Media.SystemSounds]::Asterisk.Play()',
+    'Start-Sleep 9',
+    '$n.Dispose()',
+  ].join('; ');
+  return ['powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script]];
+}
+
+function alertUser(result) {
+  const command = !process.env.ORCH_NO_ALERT && alertCommand(process.platform, result);
+  if (!command) return;
+  const child = spawn(command[0], command[1], { stdio: 'ignore', windowsHide: true, detached: true });
+  child.on('error', () => { /* the result is printed either way */ });
+  child.unref();
 }
 
 class Refuse extends Error {}
@@ -125,8 +190,8 @@ function agyCommand(args) {
   return bin.endsWith('.mjs') ? [process.execPath, [bin, ...args]] : [bin, args];
 }
 
-async function callAgy(prompt, conversationId) {
-  const args = ['-p', prompt, '--model', process.env.ORCH_MODEL || MODEL, '--output-format', 'json', '--print-timeout', '20m'];
+async function callAgy(prompt, model, conversationId) {
+  const args = ['-p', prompt, '--model', model, '--output-format', 'json', '--print-timeout', '20m'];
   if (conversationId) args.push('--conversation', conversationId);
   const [command, argv] = agyCommand(args);
   const timeout = Number(process.env.ORCH_AGY_TIMEOUT_MS) || 21 * 60 * 1000;
@@ -148,6 +213,53 @@ function agyProblem(r, json) {
   }
   const denied = r.stderr.split('\n').find((line) => /(tool|command|action)\b.*\b(denied|rejected)|\b(denied|rejected)\b.*\b(tool|command|action)\b/i.test(line));
   return denied ? `agy was denied a tool: ${denied.trim().slice(0, 200)}` : null;
+}
+
+// The codex CLI runs Astra. On Windows its launcher is a .cmd file, so run the script behind it.
+function codexScript() {
+  const set = process.env.ORCH_CODEX;
+  if (set) return set === 'none' ? null : set;
+  if (!IS_WIN) return 'codex';
+  const script = path.join(process.env.APPDATA || '', 'npm', 'node_modules', '@openai', 'codex', 'bin', 'codex.js');
+  return fs.existsSync(script) ? script : null;
+}
+
+async function callAstra(prompt, level, sandbox, out) {
+  const bin = codexScript();
+  const args = ['exec', '-m', ASTRA, '-c', `model_reasoning_effort=${level}`, '--sandbox', sandbox, '-o', out, prompt];
+  const [command, argv] = /\.m?js$/.test(bin) ? [process.execPath, [bin, ...args]] : [bin, args];
+  const timeout = Number(process.env.ORCH_AGY_TIMEOUT_MS) || 21 * 60 * 1000;
+  fs.rmSync(out, { force: true });
+  const r = await runProcess(command, argv, { timeout });
+  const used = `${r.stdout}\n${r.stderr}`.match(/tokens used\s*\r?\n\s*([\d,]+)/i);
+  let problem = null;
+  if (r.error) problem = `astra could not start: ${r.error.message}`;
+  else if (r.timedOut) problem = 'astra timed out';
+  else if (r.code !== 0) problem = `astra failed: ${(r.stderr || r.stdout).trim().slice(-300)}`;
+  return { tokens: used ? Number(used[1].replace(/,/g, '')) : 0, problem };
+}
+
+// The lowest of the Gemini limits, in percent. Null when agy cannot say.
+async function geminiLeft() {
+  const [command, argv] = agyCommand(['usage']);
+  const r = await runProcess(command, argv, { timeout: 60 * 1000 });
+  const left = [...r.stdout.matchAll(/Gemini[^\n]*?(\d+)%/g)].map((m) => Number(m[1]));
+  return left.length ? Math.min(...left) : null;
+}
+
+const KEY = /-----BEGIN [A-Z ]*PRIVATE KEY-----|\bAKIA[0-9A-Z]{16}\b|\bsk-[A-Za-z0-9_-]{20,}|\bAIza[0-9A-Za-z_-]{35}|\bgh[pousr]_[A-Za-z0-9]{36}|\b\d{8,10}:AA[A-Za-z0-9_-]{33}/;
+
+// Committed files that look like they hold a key: whatever a builder reads leaves this computer.
+function secretFiles() {
+  return git('ls-files', '-z').split('\0').filter(Boolean).filter((file) => {
+    const name = path.basename(file);
+    if (/^\.env(\.|$)/.test(name) && !/\.(example|sample|template)$/.test(name)) return true;
+    try {
+      return fs.statSync(file).size < 1024 * 1024 && KEY.test(fs.readFileSync(file, 'utf8'));
+    } catch {
+      return false;
+    }
+  });
 }
 
 async function runChecks(checks) {
@@ -194,6 +306,10 @@ function firstPrompt(planText) {
   return [planText.trim(), RULES, ...(learned.length ? [`Lessons from earlier runs:\n${learned.join('\n')}`] : [])].join('\n\n');
 }
 
+const partPrompt = (planText, part, count) => [firstPrompt(planText),
+  `You are one of ${count} builders working at the same time, and the others are writing the other files.`,
+  `Your part: ${part.task}\nEdit only these files: ${part.files.join(', ')}`].join('\n\n');
+
 const fixPrompt = (failure) => `The checks failed. Command: ${failure.command}\nOutput:\n${failure.tail}\n\nFix the code. ${RULES}`;
 
 function logRun(row) {
@@ -215,6 +331,64 @@ function stats() {
   console.log(`Minutes: ${Math.round(sum('minutes'))}`);
   console.log(`Tokens: ${sum('tokens')}`);
   console.log(`With code map: ${rows.filter((r) => r.map === 'written').length} of ${rows.length}`);
+  const models = new Map();
+  for (const row of rows) {
+    const key = row.model || 'earlier runs';
+    models.set(key, [...(models.get(key) || []), row]);
+  }
+  for (const [model, list] of models) {
+    const total = (key) => list.reduce((t, row) => t + (row[key] || 0), 0);
+    const passed = Math.round((100 * list.filter((r) => r.result === 'PASSED').length) / list.length);
+    console.log(`${model}: ${list.length} runs, ${passed}% passed, ${Math.round(total('minutes'))} min, ${total('tokens')} tokens`);
+  }
+}
+
+function status() {
+  let now = null;
+  try {
+    now = JSON.parse(fs.readFileSync(STATUS, 'utf8'));
+    process.kill(now.pid, 0); // throws when that run is gone
+  } catch {
+    console.log('No run in progress.');
+    return;
+  }
+  console.log(`${now.step} with ${now.model}, fix round ${now.round}, ${Math.round((Date.now() - now.since) / 60000)} min`);
+}
+
+// Puts back what the last run changed. Without --yes it only says what it would do.
+function undo(yes) {
+  if (git('rev-parse', '--show-prefix').trim()) throw new Refuse('run this from the project root');
+  if (!fs.existsSync(LAST)) throw new Refuse('nothing to undo: no finished run here');
+  const last = JSON.parse(fs.readFileSync(LAST, 'utf8'));
+  if (head() !== last.checkpoint) throw new Refuse('there are commits since that run: undo it with git instead');
+  for (const [file, hashAfter] of Object.entries(last.files)) {
+    const committed = spawnSync('git', ['cat-file', '-e', `${last.checkpoint}:${file}`]).status === 0;
+    if (hash(file) !== hashAfter) console.log(`skip ${file} (changed after the run)`);
+    else if (committed) {
+      console.log(`restore ${file}`);
+      if (yes) git('checkout', last.checkpoint, '--', file);
+    } else if (last.existing.includes(file)) console.log(`cannot restore ${file} (git has no copy of it)`);
+    else {
+      console.log(`delete ${file}`);
+      if (yes) fs.rmSync(file, { force: true });
+    }
+  }
+  if (!yes) console.log('Nothing changed yet. Run again with --undo --yes to do it.');
+  else for (const file of [LAST, RUN]) fs.rmSync(file, { force: true });
+}
+
+function writeReport({ result, reason, plan, state, builtBy, minutes, review }) {
+  const list = (items) => items.map((i) => `- ${i}`).join('\n') || '- none';
+  fs.writeFileSync(REPORT, [
+    '# Orchestra run',
+    `Result: ${result}${reason ? ` (${reason})` : ''}`,
+    `## Asked for\n${plan.card || '(the plan has no done card)'}`,
+    `## Files changed\n${list(state.files)}`,
+    `## Checked by\n${list(plan.checks)}`,
+    `## Run\nBuilt by ${builtBy}, ${state.round} fix rounds, ${minutes} minutes, ${state.tokens} tokens.`,
+    ...(review ? [`Astra's review: ${review}`] : []),
+    '',
+  ].join('\n\n'));
 }
 
 const read = (file) => {
@@ -240,6 +414,13 @@ function prepare(resume) {
   if (plan.checks.every((c) => /^\s*(node\s+(--check|-c)\b|python3?\s+-m\s+py_compile\b|(npx\s+)?tsc\b.*--noEmit)/.test(c))) {
     throw new Refuse('every check only reads the syntax or types: add one that runs the code');
   }
+  if (plan.model !== null && !geminiModel(plan.model)) {
+    throw new Refuse(`cannot read "## Model": write helium or hydrogen, then low, medium, high or xhigh`);
+  }
+  const taken = plan.parts.flatMap((p) => p.files).map(fold);
+  if (plan.parts.length > MAX_PARTS || new Set(taken).size !== taken.length || taken.some((f) => !allowed(f, plan.files))) {
+    throw new Refuse(`"## Parallel" allows up to ${MAX_PARTS} parts, with files from "## Files" and no file in two parts`);
+  }
   if (firstPrompt(planText).length > MAX_PROMPT) throw new Refuse(`the plan and lessons are over ${MAX_PROMPT} characters`);
   exclude();
 
@@ -251,7 +432,14 @@ function prepare(resume) {
   } else {
     if (fs.existsSync(RUN)) throw new Refuse(`an earlier run stopped: use --resume, or delete ${RUN}`);
     if (git('status', '--porcelain', '--untracked-files=all').trim()) throw new Refuse('uncommitted changes: commit first, that is the checkpoint');
+    const secrets = process.env.ORCH_ALLOW_SECRETS ? [] : secretFiles();
+    if (secrets.length) {
+      throw new Refuse(`these committed files look like they hold keys or passwords: ${secrets.join(', ')}. Remove them, or set ORCH_ALLOW_SECRETS=1 if they are not secret`);
+    }
     state = {
+      model: process.env.ORCH_MODEL || (plan.model && geminiModel(plan.model)) || MODEL,
+      builder: 'gemini', boosted: false, base: 0, builders: 1,
+      existing: [...snapshot().keys()],
       checkpoint: head(), startedAt: Date.now(), conversationId: null, round: 0, tokens: 0,
       files: [], pending: false, before: [], lastFailure: null, firstFailure: null,
     };
@@ -259,23 +447,43 @@ function prepare(resume) {
   return { planText, plan, map: map.trim().startsWith('Skipped') ? 'skipped' : 'written', state };
 }
 
+// The thinking level Astra is asked for follows the Gemini model picked for this run.
+const astraLevel = (model) => LEVELS.find((level) => model.endsWith(`-${level}`)) || 'medium';
+
 async function main(argv) {
   if (argv.includes('--stats')) { stats(); return 0; }
+  if (argv.includes('--status')) { status(); return 0; }
+  if (argv.includes('--undo')) { undo(argv.includes('--yes')); return 0; }
   const at = argv.indexOf('--rounds');
   const maxRounds = at >= 0 ? Number(argv[at + 1]) : 2;
   if (!Number.isInteger(maxRounds) || maxRounds < 0) throw new Refuse('--rounds needs a whole number');
   const { planText, plan, map, state } = prepare(argv.includes('--resume'));
   const save = () => fs.writeFileSync(RUN, JSON.stringify(state));
+  const builtBy = () => (state.builder === 'astra' ? 'astra' : state.model);
+
+  const left = state.builder === 'gemini' ? await geminiLeft() : null;
+  if (left !== null && left < NO_LIMIT) {
+    if (!codexScript()) throw new Refuse(`the Gemini limit is used up: ${left}% left (see \`agy usage\`)`);
+    console.log(`Gemini has ${left}% left, so Astra is building.`);
+    state.builder = 'astra';
+  } else if (left !== null && left < LOW_LIMIT) console.log(`Gemini limit is low: ${left}% left. The run may stop halfway.`);
+
   const started = Date.now();
   const letSleep = keepAwake();
+  const show = (step) => fs.writeFileSync(STATUS, JSON.stringify({ pid: process.pid, step, model: builtBy(), round: state.round, since: started }));
 
   const finish = (result, code, extra = {}) => {
     const minutes = Math.round((Date.now() - started) / 6000) / 10;
-    logRun({ date: new Date().toISOString(), project: path.basename(process.cwd()), result, rounds: state.round, files: state.files.length, tokens: state.tokens, minutes, map });
+    logRun({ date: new Date().toISOString(), project: path.basename(process.cwd()), model: builtBy(), result, rounds: state.round, files: state.files.length, tokens: state.tokens, minutes, map });
     letSleep();
+    fs.writeFileSync(LAST, JSON.stringify({ checkpoint: state.checkpoint, existing: state.existing || [], files: Object.fromEntries(state.files.map((f) => [f, hash(f)])) }));
+    writeReport({ result, reason: extra.reason, plan, state, builtBy: builtBy(), minutes, review: extra.review });
+    fs.rmSync(STATUS, { force: true });
     if (code !== 3) fs.rmSync(RUN, { force: true });
     console.log(`RESULT: ${result}`);
     if (extra.reason) console.log(`Reason: ${extra.reason}`);
+    console.log(`Built by: ${builtBy()}`);
+    if (state.builders > 1) console.log(`Builders: ${state.builders}`);
     console.log(`Rounds: ${state.round}`);
     console.log(`Files: ${state.files.join(', ') || 'none'}`);
     console.log(`Tokens: ${state.tokens}`);
@@ -283,9 +491,20 @@ async function main(argv) {
     if (extra.failure) console.log(`Failing: ${extra.failure.command}\n${extra.failure.tail}`);
     if (extra.shots?.images.length) console.log(`Images: ${extra.shots.images.join(', ')}`);
     for (const command of extra.shots?.failed || []) console.log(`Screenshot failed: ${command}`);
+    if (extra.review) console.log(`Review: ${extra.review}`);
+    console.log(`Report: ${REPORT}`);
     if (state.firstFailure) console.log(`Lesson?: ${state.firstFailure}`);
     if (code === 3) console.log('Continue later with: --resume');
+    alertUser(result);
     return code;
+  };
+
+  const review = async () => {
+    if (process.env.ORCH_NO_REVIEW || !codexScript()) return undefined;
+    show('reviewing');
+    const ask = `Do not edit anything. Review the uncommitted changes to ${state.files.join(', ')} (see git diff and git status) against this plan. List real bugs, parts of the plan that are missing, and values written in only to satisfy a check, each as file:line. 15 lines at most. Say "No problems found." if there are none.\n\n${planText.trim()}`;
+    const { problem } = await callAstra(ask, 'medium', 'read-only', REVIEW);
+    return problem || !fs.existsSync(REVIEW) ? `skipped (${(problem || 'no answer').split('\n')[0]})` : REVIEW;
   };
 
   for (;;) {
@@ -293,31 +512,62 @@ async function main(argv) {
     const before = state.pending ? new Map(state.before) : snapshot();
     Object.assign(state, { pending: true, before: [...before] });
     save();
+    show('building');
 
-    const prompt = state.round > 0 && state.lastFailure ? fixPrompt(state.lastFailure) : firstPrompt(planText);
-    const { json, problem } = await callAgy(prompt, state.conversationId);
+    const failure = state.round > 0 ? state.lastFailure : null;
+    // A builder that has not seen the plan gets all of it, with the error.
+    const whole = failure ? `${firstPrompt(planText)}\n\n${fixPrompt(failure)}` : firstPrompt(planText);
+    let problem;
+    if (state.builder === 'astra') {
+      const r = await callAstra(whole, astraLevel(state.model), 'workspace-write', '.orchestra/astra.md');
+      state.tokens += r.tokens;
+      problem = r.problem;
+    } else if (plan.parts.length > 1 && !failure && !state.conversationId) {
+      const results = await Promise.all(plan.parts.map((part) => callAgy(partPrompt(planText, part, plan.parts.length), state.model, null)));
+      state.builders = plan.parts.length;
+      state.tokens += results.reduce((t, r) => t + (r.json?.usage?.total_tokens || 0), 0);
+      problem = results.map((r) => r.problem).find(Boolean) || null;
+    } else {
+      if (!state.conversationId) state.base = state.tokens;
+      const text = state.conversationId && failure ? fixPrompt(failure) : whole;
+      const { json, problem: p } = await callAgy(text, state.model, state.conversationId);
+      state.conversationId = json?.conversation_id || state.conversationId;
+      if (json?.usage?.total_tokens) state.tokens = (state.base || 0) + json.usage.total_tokens;
+      problem = p;
+    }
     const changed = changedBetween(before, snapshot());
     state.files = [...new Set([...state.files, ...changed])];
-    state.conversationId = json?.conversation_id || state.conversationId;
-    state.tokens = json?.usage?.total_tokens || state.tokens;
     state.pending = false;
     save();
 
-    if (head() !== state.checkpoint) return finish('STOPPED', 4, { reason: 'agy made a git commit' });
+    if (head() !== state.checkpoint) return finish('STOPPED', 4, { reason: `${state.builder} made a git commit` });
     const outside = changed.filter((f) => !allowed(f, plan.files));
     if (outside.length) return finish('STOPPED', 4, { reason: `changed outside the allowed files: ${outside.join(', ')}` });
+    if (problem && state.builder === 'gemini' && /quota/.test(problem) && codexScript()) {
+      console.log('Gemini is out of quota, so Astra is building.');
+      Object.assign(state, { builder: 'astra', conversationId: null });
+      continue;
+    }
     if (problem) return finish('STOPPED', 3, { reason: problem });
     if (!state.files.length) return finish('FAILED', 1, { reason: 'no files changed' });
 
+    show('checking');
     const checked = await runChecks(plan.checks);
     if (checked.ok) {
-      return finish('PASSED', 0, { shots: await takeScreenshots(plan.shots, state.startedAt) });
+      const shots = await takeScreenshots(plan.shots, state.startedAt);
+      return finish('PASSED', 0, { shots, review: await review() });
     }
-    const failure = { command: checked.command, tail: checked.tail };
+    const now = { command: checked.command, tail: checked.tail };
     state.firstFailure ||= `${checked.command}: ${checked.tail.split('\n').find((l) => l.trim()) || 'failed'}`;
-    if (state.round >= maxRounds) return finish('FAILED', 1, { failure });
+    if (state.round >= maxRounds) {
+      // One more try, a thinking level up, before this goes back to Claude.
+      const next = maxRounds > 0 && !state.boosted ? stronger(state.model) : null;
+      if (!next) return finish('FAILED', 1, { failure: now });
+      console.log(`Still failing, so one more try with ${next}.`);
+      Object.assign(state, { model: next, boosted: true, conversationId: null });
+    }
     state.round += 1;
-    state.lastFailure = failure;
+    state.lastFailure = now;
     save();
   }
 }

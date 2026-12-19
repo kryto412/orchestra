@@ -4,67 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
-
-const here = path.dirname(fileURLToPath(import.meta.url));
-const ORCH = path.join(here, '../plugins/orchestra-2-0/skills/orchestra-2-0/orch.mjs');
-const FAKE = path.join(here, 'fake-agy.mjs');
-
-// check.js passes only when src.js contains "good".
-const CHECK_JS = `const s = require('fs').readFileSync('src.js', 'utf8');
-if (!s.includes('good')) { console.log('want good, got ' + s); process.exit(1); }
-`;
-
-const planText = ({ files = ['src.js'], checks = ['node check.js'], shots = [] } = {}) =>
-  ['## Done card', 'src.js says good', '## Steps', '1. edit src.js', '## Files', ...files.map((f) => `- ${f}`),
-    '## Checks', ...checks.map((c) => `- ${c}`), ...(shots.length ? ['## Screenshots', ...shots.map((s) => `- ${s}`)] : []), ''].join('\n');
-
-const git = (dir, ...args) => spawnSync('git', args, { cwd: dir, encoding: 'utf8' });
-
-function makeRepo({ plan = planText(), map = '- src.js: the only source', name = 'app', extra = {} } = {}) {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'orch-'));
-  const dir = path.join(root, name);
-  fs.mkdirSync(path.join(dir, '.orchestra'), { recursive: true });
-  git(dir, 'init', '-q');
-  git(dir, 'config', 'user.email', 't@example.com');
-  git(dir, 'config', 'user.name', 't');
-  git(dir, 'config', 'core.autocrlf', 'false');
-  for (const [file, content] of Object.entries({ 'src.js': 'start\n', 'check.js': CHECK_JS, ...extra })) {
-    fs.writeFileSync(path.join(dir, file), content);
-  }
-  git(dir, 'add', '-A', '--', '.', ':!.orchestra');
-  git(dir, 'commit', '-qm', 'start');
-  if (plan !== null) fs.writeFileSync(path.join(dir, '.orchestra/plan.md'), plan);
-  if (map !== null) fs.writeFileSync(path.join(dir, '.orchestra/map.md'), map);
-  const home = path.join(root, 'home');
-  fs.mkdirSync(home);
-  return { dir, root, home };
-}
-
-function run(repo, script = [], args = [], env = {}) {
-  const scriptFile = path.join(repo.root, 'script.json');
-  const callsFile = path.join(repo.root, 'calls.jsonl');
-  fs.writeFileSync(scriptFile, JSON.stringify(script));
-  const r = spawnSync(process.execPath, [ORCH, ...args], {
-    cwd: repo.dir,
-    encoding: 'utf8',
-    env: { ...process.env, ORCH_NO_AWAKE: '1', ORCH_AGY: FAKE, ORCH_HOME: repo.home, FAKE_SCRIPT: scriptFile, FAKE_CALLS: callsFile, ...env },
-  });
-  const calls = fs.existsSync(callsFile)
-    ? fs.readFileSync(callsFile, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l))
-    : [];
-  return { code: r.status, out: r.stdout + r.stderr, calls };
-}
-
-const good = { write: { 'src.js': 'good\n' } };
-const bad = { write: { 'src.js': 'bad\n' } };
-const prompt = (argv) => argv[argv.indexOf('-p') + 1];
-const exists = (repo, f) => fs.existsSync(path.join(repo.dir, f));
-const quota = {
-  exit: 3,
-  stderr: 'AGY_ERROR: {"status":"RESOURCE_EXHAUSTED","error_code":429}\n',
-  json: { conversation_id: 'c1', status: 'ERROR', response: '', error: 'Your AI credits balance is too low to continue.', usage: { total_tokens: 50 } },
-};
+import { bad, exists, git, good, here, makeRepo, planText, prompt, quota, run } from './helpers.mjs';
 
 // ---- preconditions
 
@@ -126,10 +66,10 @@ test('passes after one fix in the same conversation', () => {
   assert.match(prompt(second), /want good, got bad/);
 });
 
-test('fails after two fix rounds', () => {
-  const r = run(makeRepo(), [bad, bad, bad]);
+test('fails after two fix rounds and the stronger try', () => {
+  const r = run(makeRepo(), [bad, bad, bad, bad]);
   assert.equal(r.code, 1, r.out);
-  assert.equal(r.calls.length, 3);
+  assert.equal(r.calls.length, 4);
   assert.match(r.out, /Failing:[\s\S]*want good/);
 });
 
@@ -174,7 +114,7 @@ test('writes one runs.jsonl line', () => {
   const lines = fs.readFileSync(path.join(repo.home, 'runs.jsonl'), 'utf8').trim().split('\n');
   assert.equal(lines.length, 1);
   const row = JSON.parse(lines[0]);
-  assert.deepEqual(Object.keys(row).sort(), ['date', 'files', 'map', 'minutes', 'project', 'result', 'rounds', 'tokens']);
+  assert.deepEqual(Object.keys(row).sort(), ['date', 'files', 'map', 'minutes', 'model', 'project', 'result', 'rounds', 'tokens']);
   assert.equal(row.result, 'PASSED');
   assert.equal(row.tokens, 100);
 });
@@ -263,6 +203,8 @@ test('the example plan in planner-brief.md parses', async () => {
   const example = doc.match(/```markdown\r?\n([\s\S]*?)```/)[1];
   const plan = parsePlan(example);
   assert.ok(plan.files.length > 0);
+  assert.equal(plan.parts.length, 2);
+  assert.equal(plan.model, 'helium medium');
   assert.ok(plan.checks.length > 0);
   assert.equal(plan.shots.output, '.orchestra/shots/');
 });
@@ -446,12 +388,3 @@ test('a run with keep-awake on finishes and leaves nothing waiting', () => {
   assert.ok(Date.now() - started < 30000);
 });
 
-// ---- choosing the Gemini model
-
-test('ORCH_MODEL changes the model passed to agy; the default is Hydrogen Medium', () => {
-  const chosen = run(makeRepo(), [good], [], { ORCH_MODEL: 'gemini-4-hydrogen-medium' });
-  assert.equal(chosen.calls[0][chosen.calls[0].indexOf('--model') + 1], 'gemini-4-hydrogen-medium');
-  const usual = run(makeRepo(), [good]);
-  assert.equal(usual.calls[0][usual.calls[0].indexOf('--model') + 1], 'gemini-4-hydrogen-medium');
-  assert.match(prompt(usual.calls[0]), /Build only the behaviour listed/);
-});
