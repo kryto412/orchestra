@@ -28,19 +28,21 @@ const REPORT = '.orchestra/report.md';
 const REVIEW = '.orchestra/review.md';
 const RULES = 'Edit only the files listed under "## Files". Do not open .env files or anything with secrets. Do not run git commands. Do not install packages or download anything. Build only the behaviour listed: no extra features or options, and a few focused tests per feature.';
 
+// Codex also reads the user's own AGENTS.md, which may tell it to ask before coding. Nobody can answer here.
+const DELEGATED = 'This brief comes from a script and nobody can answer you. Do the work now. Do not ask questions, do not wait for approval, do not load skills and do not use helpers.';
+
 // "helium low" -> gemini-helium-low. Null when the line cannot be read.
 export function geminiModel(line) {
   const match = line.trim().replace(/`/g, '').toLowerCase().match(/^(helium|hydrogen)[\s-]+(low|medium|high|xhigh)$/);
   return match ? `${FAMILIES[match[1]]}-${match[2]}` : null;
 }
 
-// One thinking level up; above Helium's top comes Hydrogen's.
+// One thinking level up, or null at the top. Hydrogen is older and weaker than Helium, so it is never a step up.
 export function stronger(model) {
   const match = model.match(/^(gemini-helium|gemini-4-hydrogen)-(low|medium|high|xhigh)$/);
   if (!match) return null;
   const next = LEVELS[LEVELS.indexOf(match[2]) + 1];
-  if (next) return `${match[1]}-${next}`;
-  return match[1] === FAMILIES.helium ? `${FAMILIES.hydrogen}-xhigh` : null;
+  return next ? `${match[1]}-${next}` : null;
 }
 
 const cleanPath = (file) => file.replace(/\s+\([^)]*\)$/, '').replace(/\\/g, '/').replace(/^\.\//, '');
@@ -226,7 +228,7 @@ function codexScript() {
 
 async function callAstra(prompt, level, sandbox, out) {
   const bin = codexScript();
-  const args = ['exec', '-m', ASTRA, '-c', `model_reasoning_effort=${level}`, '--sandbox', sandbox, '-o', out, prompt];
+  const args = ['exec', '-m', ASTRA, '-c', `model_reasoning_effort=${level}`, '--sandbox', sandbox, '-o', out, `${DELEGATED}\n\n${prompt}`];
   const [command, argv] = /\.m?js$/.test(bin) ? [process.execPath, [bin, ...args]] : [bin, args];
   const timeout = Number(process.env.ORCH_AGY_TIMEOUT_MS) || 21 * 60 * 1000;
   fs.rmSync(out, { force: true });
@@ -560,11 +562,15 @@ async function main(argv) {
     const now = { command: checked.command, tail: checked.tail };
     state.firstFailure ||= `${checked.command}: ${checked.tail.split('\n').find((l) => l.trim()) || 'failed'}`;
     if (state.round >= maxRounds) {
-      // One more try, a thinking level up, before this goes back to Claude.
-      const next = maxRounds > 0 && !state.boosted ? stronger(state.model) : null;
-      if (!next) return finish('FAILED', 1, { failure: now });
-      console.log(`Still failing, so one more try with ${next}.`);
-      Object.assign(state, { model: next, boosted: true, conversationId: null });
+      // One more try before this goes back to Claude: a thinking level up, or Astra when Gemini is at its top.
+      const retry = maxRounds > 0 && !state.boosted;
+      const next = retry ? stronger(state.model) : null;
+      const toAstra = retry && !next && state.builder === 'gemini' && state.model.endsWith('-xhigh') && codexScript();
+      if (!next && !toAstra) return finish('FAILED', 1, { failure: now });
+      console.log(`Still failing, so one more try with ${next || 'Astra'}.`);
+      if (next) state.model = next;
+      else state.builder = 'astra';
+      Object.assign(state, { boosted: true, conversationId: null });
     }
     state.round += 1;
     state.lastFailure = now;

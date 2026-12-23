@@ -53,15 +53,43 @@ test('--rounds 0 means no retry at all', () => {
   assert.equal(r.calls.length, 1);
 });
 
-test('the ladder ends at Hydrogen XHigh', async () => {
+test('the ladder ends at XHigh and never drops to the older Hydrogen', async () => {
   const { stronger } = await orch();
-  assert.equal(stronger('gemini-helium-xhigh'), 'gemini-4-hydrogen-xhigh');
+  assert.equal(stronger('gemini-helium-xhigh'), null);
   assert.equal(stronger('gemini-4-hydrogen-medium'), 'gemini-4-hydrogen-high');
   assert.equal(stronger('gemini-4-hydrogen-xhigh'), null);
   assert.equal(stronger('something-else'), null);
 });
 
+test('at the top level the extra try goes to Astra, once', () => {
+  const xhigh = makeRepo({ plan: planText({ model: 'helium xhigh' }) });
+  const r = run(xhigh, [bad, bad, bad], [], { ...astra, ORCH_NO_REVIEW: '1' }, [good]);
+  assert.equal(r.code, 0, r.out);
+  assert.equal(r.calls.length, 3);
+  assert.equal(r.codex.length, 1);
+  assert.ok(r.codex[0].includes('model_reasoning_effort=xhigh'));
+  assert.match(r.codex[0].at(-1), /## Files[\s\S]*want good, got bad/);
+  assert.match(r.out, /one more try with Astra/);
+
+  const still = run(makeRepo({ plan: planText({ model: 'helium xhigh' }) }), [bad, bad, bad], [], { ...astra, ORCH_NO_REVIEW: '1' }, [bad, good]);
+  assert.equal(still.code, 1, still.out);
+  assert.equal(still.codex.length, 1);
+});
+
+test('at the top level without Astra it goes back to Claude', () => {
+  const r = run(makeRepo({ plan: planText({ model: 'helium xhigh' }) }), [bad, bad, bad, good]);
+  assert.equal(r.code, 1, r.out);
+  assert.equal(r.calls.length, 3);
+});
+
 // ---- Gemini limits and Astra as builder
+
+test('Astra is told nobody can answer, as builder and as reviewer', () => {
+  const r = run(makeRepo(), [quota], [], astra, [good, {}]);
+  assert.equal(r.code, 0, r.out);
+  assert.equal(r.codex.length, 2);
+  for (const call of r.codex) assert.match(call.at(-1), /^This brief comes from a script[\s\S]*Do not ask/);
+});
 
 test('a low Gemini limit warns and still runs', () => {
   const r = run(makeRepo(), [good], [], usage(12));

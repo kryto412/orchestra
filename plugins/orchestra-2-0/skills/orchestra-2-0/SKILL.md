@@ -35,7 +35,7 @@ Do these yourself, and ask before anything destructive: database schema or migra
    ```bash
    node <this skill's folder>/orch.mjs
    ```
-The script also: warns or switches to Astra when the Gemini limit is low, runs the `## Parallel` parts at the same time, gives one extra try a thinking level up if checks keep failing, has Astra review a passed run, and raises a Windows notification at the end. `--status` shows what a running one is doing.
+The script also: warns or switches to Astra when the Gemini limit is low, runs the `## Parallel` parts at the same time, gives one extra try if checks keep failing (a thinking level up, or Astra when Gemini is already at `xhigh`), has Astra review a passed run, and raises a Windows notification at the end. `--status` shows what a running one is doing.
 9. **Read the result** (below), then update `.orchestra/project.md` (goal, decisions, next step; 30 lines at most).
 
 Read the plan's check commands before running: the script executes them.

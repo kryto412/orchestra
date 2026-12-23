@@ -48,7 +48,7 @@ The sign-up form shows "Email already used" under the field.
 ```
 
 - One path or command per item, with no notes after it.
-- **Model:** one line, `helium` or `hydrogen` then `low`, `medium`, `high` or `xhigh`, matched to the work. Helium is newer, faster and cheaper: use it by default (`low` for mechanical edits, `medium` for ordinary features, `high` for tricky logic or many files that depend on each other). Use `xhigh` or `hydrogen` only for the hardest work. More thinking is slower.
+- **Model:** one line, `helium` or `hydrogen` then `low`, `medium`, `high` or `xhigh`, matched to the work. Use Helium (`low` for mechanical edits, `medium` for ordinary features, `high` for tricky logic or many files that depend on each other). Use `xhigh` only for the hardest work. Hydrogen is the older model and scores lower in published tests: pick it only if the user asks. More thinking is slower.
 - **Parallel:** only when the work splits into 2 or 3 parts that can be written at the same time: "- files: what to build". No file in two parts, every file also under Files, and each part must be writable without seeing the others, so state the shared names and signatures in Steps. Otherwise leave the section out.
 - Checks must not start watchers or background processes; files they produce should be gitignored.
 - **Files:** everything that may change. A trailing slash allows a whole folder. Include test files.

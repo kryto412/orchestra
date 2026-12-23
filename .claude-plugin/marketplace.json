@@ -9,6 +9,11 @@
       "name": "orchestra-2-0",
       "source": "./plugins/orchestra-2-0",
       "description": "Haiku maps, Opus plans, Gemini builds, and a script sends failing checks back until they pass."
+    },
+    {
+      "name": "maestro",
+      "source": "./plugins/maestro",
+      "description": "Pick the main brain for any task: Astra, Opus, Fable, Gemini, Sol, or several at once."
     }
   ]
 }

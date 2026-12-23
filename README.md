@@ -8,7 +8,7 @@ A [Claude Code](https://claude.com/claude-code) skill where Gemini writes the co
 | Map the code | `explorer` (Haiku) |
 | Write the plan, the check commands and the model choice | Astra (`codex` CLI), or `planner` (Opus) |
 | Write the code | Gemini, up to 3 at once, through the `agy` CLI |
-| Run the checks, send failures back (2 rounds, then one a thinking level up) | `orch.mjs` |
+| Run the checks, send failures back (2 rounds, then one a thinking level up or with Astra) | `orch.mjs` |
 | Review a passed run | Astra |
 | Read the result and the diff | Main Claude session |
 | One hard decision, if still stuck | `advisor` (Opus) |
@@ -17,9 +17,14 @@ While it runs, the script stops the computer from sleeping on its own (Windows a
 
 It also keeps a project file (goal, decisions, next step), sends your saved lessons to Gemini, can resume a stopped run, collects screenshots and keeps run statistics (`--stats`).
 
+## Fixed in 2.1.1
+
+- Astra no longer stops to ask "may I proceed?" when your own `AGENTS.md` tells Codex to ask first. As the backup builder it used to write nothing.
+- When Gemini already runs at `xhigh`, the extra try goes to Astra instead of the older Hydrogen.
+
 ## New in 2.1
 
-- The planner picks Helium or Hydrogen and a thinking level for each task.
+- The planner picks the Gemini model and a thinking level for each task.
 - Independent parts of a plan are built by up to 3 Gemini agents at the same time.
 - Astra plans, reviews the result, and builds when the Gemini limit is used up.
 - The Gemini limit is checked before a run: a warning under 25%, no Gemini under 5%.
@@ -27,7 +32,7 @@ It also keeps a project file (goal, decisions, next step), sends your saved less
 - `--status` while it runs, `.orchestra/report.md` after it, a Windows notification at the end.
 - It will not start if committed files look like they hold keys (`ORCH_ALLOW_SECRETS=1` to override).
 
-Parallel builders, Astra and the extra try use more of your Gemini and ChatGPT limits. No speed-up from them is measured yet.
+Parallel builders, Astra and the extra try use more of your Gemini and ChatGPT limits. See [Measured](#measured).
 
 ## You need
 
@@ -66,7 +71,17 @@ Two tasks, one run per side, same starting project, same hidden checks; plain Cl
 | Todo CLI, 4 files | 45 s | 4 min 4 s | 8 of 8, both |
 | CSV query tool, 6 source files | 1 min 12 s | 12 min 15 s | 20 of 20, both |
 
-Orchestra was 5 to 10 times slower and no more correct on these. Claude token use could not be measured per session, so no saving is claimed. Whether it pays off on much larger tasks is untested. These are single runs, not a benchmark.
+Builders in 2.1.1, one run each on the same plan (7 source files, 7 test files), scored by the same 102 hidden checks:
+
+| Builder | Time | Tokens | Hidden checks passed |
+|---|---|---|---|
+| 3 Gemini Helium at once | 2 min 6 s | 239,102 | 102 of 102 |
+| 1 Gemini Helium | 2 min 42 s | 102,627 | 102 of 102 |
+| Astra | 5 min 7 s | 44,623 | 102 of 102 |
+
+Planning took about 50 seconds more. Three builders were 22% faster than one and used 2.3 times the tokens. Tokens are counted differently by each program, so compare them only between the Gemini rows. Plain Claude was not run on this task.
+
+In the first two tasks, Orchestra 2.0 was 5 to 10 times slower and no more correct on these. Claude token use could not be measured per session, so no saving is claimed. Whether it pays off on much larger tasks is untested. These are single runs, not a benchmark.
 
 ## Know before using
 
@@ -78,7 +93,19 @@ Orchestra was 5 to 10 times slower and no more correct on these. Claude token us
 - The secret check is a simple pattern match and looks at committed files only; it can miss things.
 - With parallel builders the allowed-files check covers the plan as a whole, not each builder.
 - The script starts only from a clean git commit and reverts nothing unless you run `--undo --yes`.
-- No savings or speed-up is claimed: compare `--stats` with your own work.
+- No savings over plain Claude are claimed: compare `--stats` with your own work.
+
+## Also here: Maestro
+
+A second, separate skill. You pick the main brain for any task, and it plans and does the work itself:
+
+```
+/plugin install maestro@orchestra
+/maestro astra find the weak spots in my business idea
+/maestro both should I rewrite this app or fix it?
+```
+
+Brains: `opus`, `fable` (Claude), `astra`, `sol` (through `codex`), `gemini` (through `agy`), `both` (Opus and Astra), or a list such as `astra+gemini`. With no name it asks. It has short guides for code, design, writing, study, research, business, media and decisions, and Claude checks the result. The brains outside Claude refuse to start if they could read files that look like they hold keys.
 
 ## Coming from 1.x
 
