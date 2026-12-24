@@ -45,7 +45,7 @@ const jsonLines = (file) => (fs.existsSync(file)
   ? fs.readFileSync(file, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l))
   : []);
 
-// Astra is off ('none') unless a test turns it on, so no test can reach the real one.
+// Astra is off ('none') unless a test turns it on, so no test can reach the real one. Reviews are off unless a test asks.
 export function run(repo, script = [], args = [], env = {}, codexScript = []) {
   const scriptFile = path.join(repo.root, 'script.json');
   const callsFile = path.join(repo.root, 'calls.jsonl');
@@ -57,7 +57,7 @@ export function run(repo, script = [], args = [], env = {}, codexScript = []) {
     cwd: repo.dir,
     encoding: 'utf8',
     env: {
-      ...process.env, ORCH_NO_AWAKE: '1', ORCH_NO_ALERT: '1', ORCH_AGY: FAKE, ORCH_CODEX: 'none', ORCH_HOME: repo.home,
+      ...process.env, ORCH_NO_AWAKE: '1', ORCH_NO_ALERT: '1', ORCH_NO_REVIEW: '1', ORCH_AGY: FAKE, ORCH_CODEX: 'none', ORCH_HOME: repo.home,
       FAKE_SCRIPT: scriptFile, FAKE_CALLS: callsFile, FAKE_CODEX_SCRIPT: codexFile, FAKE_CODEX_CALLS: codexCalls, ...env,
     },
   });

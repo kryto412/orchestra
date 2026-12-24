@@ -85,7 +85,7 @@ test('at the top level without Astra it goes back to Claude', () => {
 // ---- Gemini limits and Astra as builder
 
 test('Astra is told nobody can answer, as builder and as reviewer', () => {
-  const r = run(makeRepo(), [quota], [], astra, [good, {}]);
+  const r = run(makeRepo(), [quota], [], { ...astra, ORCH_NO_REVIEW: '' }, [good, { answer: 'No problems found.' }]);
   assert.equal(r.code, 0, r.out);
   assert.equal(r.codex.length, 2);
   for (const call of r.codex) assert.match(call.at(-1), /^This brief comes from a script[\s\S]*Do not ask/);
@@ -138,7 +138,7 @@ test('an Astra failure stops the run', () => {
 
 test('after a pass Astra reviews read-only and the review is saved', () => {
   const repo = makeRepo();
-  const r = run(repo, [good], [], astra, [{ answer: 'No problems found.' }]);
+  const r = run(repo, [good], [], { ...astra, ORCH_NO_REVIEW: '' }, [{ answer: 'No problems found.' }]);
   assert.equal(r.code, 0, r.out);
   assert.equal(after(r.codex[0], '--sandbox'), 'read-only');
   assert.match(r.out, /Review: \.orchestra\/review\.md/);
@@ -146,7 +146,7 @@ test('after a pass Astra reviews read-only and the review is saved', () => {
 });
 
 test('a failed review does not fail the run', () => {
-  const r = run(makeRepo(), [good], [], astra, [{ exit: 1 }]);
+  const r = run(makeRepo(), [good, quota], [], { ...astra, ORCH_NO_REVIEW: '' }, [{ exit: 1 }]);
   assert.equal(r.code, 0, r.out);
   assert.match(r.out, /Review: skipped/);
 });
@@ -259,13 +259,14 @@ test('the alert is a Windows notification with the result, and nothing elsewhere
 // ---- parallel builders
 
 const parts = (...lines) => planText({ files: ['src.js', 'other.js'] }).replace('## Steps', ['## Parallel', ...lines, '## Steps'].join('\n'));
+const used = (tokens) => ({ status: 'SUCCESS', response: 'done', usage: { total_tokens: tokens } });
 const two = parts('- src.js: write good', '- `other.js`: write the other file');
 
 test('each part gets its own builder, at the same time, told which files are its own', () => {
   // The first builder only finishes once the second one's file exists, so they must overlap.
   const r = run(makeRepo({ plan: two }), [
-    { match: 'Your part: write good', waitFor: 'other.js', write: { 'src.js': 'good\n' } },
-    { match: 'Your part: write the other file', write: { 'other.js': 'x' } },
+    { match: 'Your part: write good', waitFor: 'other.js', write: { 'src.js': 'good\n' }, json: used(100) },
+    { match: 'Your part: write the other file', write: { 'other.js': 'x' }, json: used(200) },
   ], [], { ORCH_AGY_TIMEOUT_MS: '20000' });
   assert.equal(r.code, 0, r.out);
   assert.equal(r.calls.length, 2);

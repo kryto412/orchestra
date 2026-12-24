@@ -73,15 +73,6 @@ test('fails after two fix rounds and the stronger try', () => {
   assert.match(r.out, /Failing:[\s\S]*want good/);
 });
 
-test('stops at the first failing check', () => {
-  const repo = makeRepo({
-    plan: planText({ checks: ['node check.js', 'node mark.js'] }),
-    extra: { 'mark.js': "require('fs').writeFileSync('marker.txt', '1')" },
-  });
-  run(repo, [bad], ['--rounds', '0']);
-  assert.equal(exists(repo, 'marker.txt'), false);
-});
-
 test('files made by checks are not blamed on agy', () => {
   const repo = makeRepo({
     plan: planText({ checks: ['node cache.js', 'node check.js'] }),

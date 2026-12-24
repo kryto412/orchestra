@@ -8,7 +8,7 @@
     {
       "name": "orchestra-2-0",
       "source": "./plugins/orchestra-2-0",
-      "description": "Haiku maps, Opus plans, Gemini builds, and a script sends failing checks back until they pass."
+      "description": "Haiku maps, Astra, Opus or Gemini plans, Gemini builds, and a script sends failing checks back."
     },
     {
       "name": "maestro",

@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // Maestro: give one brief to one or more brains outside Claude and save what each answers.
-// Usage: node ask.mjs --brains astra,gemini --brief FILE --out FOLDER [--effort low|medium|high|xhigh] [--read | --work] [--minutes N] [--allow-secrets]
+// Usage: node ask.mjs --brains astra,gemini --brief FILE --out FOLDER [--effort low|medium|high|xhigh] [--read | --work] [--minutes N] [--faults FILE] [--allow-secrets]
+//        node ask.mjs --status   who is installed and has limit left
 //   default  the brain sees only the brief (it runs in an empty folder)
 //   --read   it may read the current folder
+//   --faults sends a brain its last answer from --out again, with what is wrong with it
 //   --work   one brain may edit the current folder: a git project with nothing uncommitted
 // Exit codes: 0 every brain answered, 1 at least one failed, 2 refused to start.
 import { spawn, spawnSync } from 'node:child_process';
@@ -18,7 +20,9 @@ const BRAINS = {
   gemini: { cli: 'agy', model: 'gemini-helium' }, // the thinking level is added to the name
 };
 const LEVELS = ['low', 'medium', 'high', 'xhigh'];
-const MAX_AGY = 24000; // agy takes the brief on the command line, which Windows limits to about 32k characters
+const MAX_AGY = 24000; // agy takes its brief on the command line (about 32k characters on Windows): a longer one goes in a file
+const LIMITS = path.join(process.env.MAESTRO_HOME || path.join(os.homedir(), '.claude', 'maestro'), 'limits.json');
+const OUT_OF_LIMIT = /usage limit|quota|RESOURCE_EXHAUSTED|\b429\b|credits balance/i;
 const IS_WIN = process.platform === 'win32';
 const KEY = /-----BEGIN [A-Z ]*PRIVATE KEY-----|\bAKIA[0-9A-Z]{16}\b|\bsk-[A-Za-z0-9_-]{20,}|\bAIza[0-9A-Za-z_-]{35}|\bgh[pousr]_[A-Za-z0-9]{36}|\b\d{8,10}:AA[A-Za-z0-9_-]{33}/;
 // codex and agy also read the user's own instruction files, which may tell them to ask first. Nobody can answer here.
@@ -35,6 +39,7 @@ function options(argv) {
     if (argv[i] === '--brains') o.brains = [...new Set(value().toLowerCase().split(/[,+\s]+/).filter(Boolean))];
     else if (argv[i] === '--brief') o.brief = value();
     else if (argv[i] === '--out') o.out = value();
+    else if (argv[i] === '--faults') o.faults = value();
     else if (argv[i] === '--effort') o.effort = value();
     else if (argv[i] === '--minutes') o.minutes = Number(value());
     else if (argv[i] === '--read' || argv[i] === '--work') o.mode = argv[i].slice(2);
@@ -48,7 +53,61 @@ function options(argv) {
   if (!(o.minutes > 0)) throw new Refuse('--minutes needs a number above 0');
   if (!o.out) throw new Refuse('--out is missing');
   if (!o.brief || !fs.existsSync(o.brief)) throw new Refuse('--brief must be a file that exists');
+  if (o.faults !== undefined) {
+    let text = '';
+    try { text = fs.readFileSync(o.faults, 'utf8').trim(); } catch { /* reported below */ }
+    if (!text) throw new Refuse('--faults must be a file that says what is wrong');
+    o.faults = text;
+    for (const b of o.brains) if (!lastAnswer(o.out, b)) throw new Refuse(`there is no earlier answer from ${b} in ${o.out}`);
+  }
   return o;
+}
+
+const answerName = (out, name, n) => path.join(out, n === 1 ? `${name}.md` : `${name}-${n}.md`);
+
+// An earlier answer is never overwritten: the next one is astra-2.md.
+function nextAnswer(out, name) {
+  let n = 1;
+  while (fs.existsSync(answerName(out, name, n))) n++;
+  return n;
+}
+
+function lastAnswer(out, name) {
+  const n = nextAnswer(out, name) - 1;
+  return n ? fs.readFileSync(answerName(out, name, n), 'utf8').trim() : null;
+}
+
+// Limits belong to the program, so astra and sol share one. Nothing can ask codex for its limit, so a hit is remembered.
+function limits() {
+  try { return JSON.parse(fs.readFileSync(LIMITS, 'utf8')); } catch { return {}; }
+}
+
+function rememberLimit(cli, message) {
+  const known = limits();
+  if (!message && !known[cli]) return;
+  if (message) known[cli] = { at: new Date().toISOString(), message: message.match(/try again.*?(?=\.?(\s*$|\.\s|\s*\n))/i)?.[0] || message.slice(0, 160) };
+  else delete known[cli];
+  try {
+    fs.mkdirSync(path.dirname(LIMITS), { recursive: true });
+    fs.writeFileSync(LIMITS, JSON.stringify(known));
+  } catch { /* only a hint for next time */ }
+}
+
+function status() {
+  for (const cli of ['codex', 'agy']) {
+    const names = Object.keys(BRAINS).filter((b) => BRAINS[b].cli === cli).join(', ');
+    const [bin, ...first] = command(cli);
+    const r = spawnSync(bin, [...first, cli === 'agy' ? 'usage' : '--version'], { encoding: 'utf8', timeout: 60000, input: '', windowsHide: true });
+    const left = cli === 'agy' ? [...(r.stdout || '').matchAll(/Gemini[^\n]*?(\d+)%/g)].map((m) => Number(m[1])) : [];
+    const hit = limits()[cli];
+    // No limit lasts longer than a week.
+    const recent = hit && Date.now() - Date.parse(hit.at) < 7 * 24 * 60 * 60 * 1000;
+    if (r.error?.code === 'ENOENT') console.log(`${names}: not installed`);
+    else if (left.length) console.log(`${names}: ${Math.min(...left)}% left`);
+    else if (recent) console.log(`${names}: hit the limit on ${hit.at.slice(0, 16).replace('T', ' ')} UTC, ${hit.message}`);
+    else if (r.error || r.status !== 0) console.log(`${names}: could not be asked (${(r.error?.message || r.stderr || r.stdout || `exit code ${r.status}`).trim().split('\n')[0].slice(0, 160)})`);
+    else console.log(`${names}: no known problem (its limit cannot be read)`);
+  }
 }
 
 // Files in this folder that could hold a password or key, including ones git ignores.
@@ -145,10 +204,6 @@ function keepAwake() {
 
 async function callBrain(name, o, brief) {
   const { cli, model } = BRAINS[name];
-  if (cli === 'agy' && brief.length > MAX_AGY) {
-    console.log(`${name}: FAILED: it takes a brief of up to ${MAX_AGY} characters, this one has ${brief.length}`);
-    return null;
-  }
   const started = Date.now();
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'maestro-'));
   const desk = path.join(temp, 'desk');
@@ -156,14 +211,19 @@ async function callBrain(name, o, brief) {
   const cwd = o.mode === 'answer' ? desk : process.cwd();
   const task = o.mode === 'work' ? 'Edit the files in the current folder yourself, and only those the brief calls for: no progress notes, logs or other extra files, whatever other instructions say. Do not commit, install or download anything. End with a short summary.'
     : `Do not create or change any file. Your reply is the finished result itself.${o.mode === 'read' ? ' You may read the current folder.' : ''}`;
-  const asked = `${RULES} ${task}\n\n${brief}`;
+  const last = o.faults && lastAnswer(o.out, name);
+  const whole = last ? `${brief}\n\n# Your last answer\n\n${last}\n\n# What is wrong with it\n\n${o.faults}\n\nLook at each point. Fix those that are right, say in one line why for any that is not, and hand back the whole corrected result.` : brief;
+  const long = cli === 'agy' && whole.length > MAX_AGY;
+  const briefFile = path.join(desk, 'brief.md');
+  if (long) fs.writeFileSync(briefFile, whole);
+  const asked = `${RULES} ${task}\n\n${long ? `Read all of the brief first, to its end, then do what it says. The full brief is in this file: ${briefFile}` : whole}`;
   const answerFile = path.join(temp, 'answer.md');
   let args;
   if (cli === 'codex') {
     args = ['exec', '-m', model, '-c', `model_reasoning_effort=${o.effort}`, '--sandbox', o.mode === 'work' ? 'workspace-write' : 'read-only',
       '--ephemeral', '--no-subagents', '--skip-git-repo-check', '-o', answerFile, '-'];
   } else {
-    args = ['-p', asked, '--model', `${model}-${o.effort}`, '--output-format', 'json', '--print-timeout', `${Math.ceil(o.minutes * 60)}s`, '--disable-slash-commands'];
+    args = ['-p', asked, '--model', `${model}-${o.effort}`, '--output-format', 'json', '--print-timeout', `${Math.ceil(o.minutes * 60)}s`, '--disable-slash-commands', ...(long ? ['--add-dir', desk] : [])];
   }
   const r = await runProcess([...command(cli), ...args], { cwd, input: cli === 'codex' ? asked : '', timeout: o.minutes * 60 * 1000 });
 
@@ -185,9 +245,12 @@ async function callBrain(name, o, brief) {
   else if (!answer.trim()) problem = 'the answer was empty';
   try { fs.rmSync(temp, { recursive: true, force: true }); } catch { /* still in use: the system clears it later */ }
 
-  // An earlier answer is kept: the next one is astra-2.md.
-  let file = path.join(o.out, `${name}.md`);
-  for (let n = 2; fs.existsSync(file); n++) file = path.join(o.out, `${name}-${n}.md`);
+  if (!problem) rememberLimit(cli, null);
+  else {
+    const all = [json?.error, r.stderr, r.stdout].map((t) => String(t || '').trim()).find((t) => OUT_OF_LIMIT.test(t));
+    if (all) rememberLimit(cli, all);
+  }
+  const file = answerName(o.out, name, nextAnswer(o.out, name));
   if (!problem) fs.writeFileSync(file, answer);
   const seconds = Math.round((Date.now() - started) / 1000);
   console.log(problem ? `${name}: FAILED after ${seconds}s: ${problem}` : `${name}: OK ${seconds}s, ${tokens} tokens -> ${file}`);
@@ -195,14 +258,17 @@ async function callBrain(name, o, brief) {
 }
 
 async function main() {
+  if (process.argv.includes('--status')) { status(); return 0; }
   const o = options(process.argv.slice(2));
   const brief = fs.readFileSync(o.brief, 'utf8').trim();
   if (!brief) throw new Refuse('the brief is empty');
-  if (KEY.test(brief)) throw new Refuse('the brief holds what looks like a key or password: take it out');
+  if (KEY.test(`${brief}\n${o.faults || ''}`)) throw new Refuse('the brief or the faults hold what looks like a key or password: take it out');
   if (o.mode === 'work') {
     if (o.brains.length > 1) throw new Refuse('only one brain may edit at a time');
     const state = snapshot();
     if (!state) throw new Refuse('--work needs a git project, so its changes can be seen and undone');
+    const inside = path.relative(git('rev-parse', '--show-toplevel').stdout.trim(), path.resolve(o.out));
+    if (!inside.startsWith('..') && !path.isAbsolute(inside)) throw new Refuse('--out must be outside the project, or its files look like changes');
     // Going on from this brain's own earlier edits is fine; anything else uncommitted is the user's.
     let earlier = null;
     try { earlier = fs.readFileSync(path.join(o.out, 'work.json'), 'utf8'); } catch { /* first round */ }

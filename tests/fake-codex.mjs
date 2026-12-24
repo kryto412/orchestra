@@ -5,6 +5,8 @@ import path from 'node:path';
 const calls = process.env.FAKE_CODEX_CALLS;
 const n = fs.existsSync(calls) ? fs.readFileSync(calls, 'utf8').split('\n').filter(Boolean).length : 0;
 const argv = process.argv.slice(2);
+// "-" means the prompt comes on stdin: record it in that place.
+if (argv.at(-1) === '-') argv[argv.length - 1] = fs.readFileSync(0, 'utf8');
 fs.appendFileSync(calls, JSON.stringify(argv) + '\n');
 
 const step = JSON.parse(fs.readFileSync(process.env.FAKE_CODEX_SCRIPT, 'utf8'))[n] ?? {};

@@ -33,7 +33,7 @@ function ask({ root, dir }, args, fake = {}, env = {}) {
   fs.writeFileSync(calls, '');
   const r = spawnSync(process.execPath, [ASK, '--brief', path.join(root, 'brief.md'), '--out', path.join(root, 'out'), ...args], {
     cwd: dir, encoding: 'utf8',
-    env: { ...process.env, MAESTRO_CODEX: FAKE, MAESTRO_AGY: FAKE, MAESTRO_NO_AWAKE: '1', FAKE_CALLS: calls, FAKE_BRAIN: JSON.stringify(fake), ...env },
+    env: { ...process.env, MAESTRO_CODEX: FAKE, MAESTRO_AGY: FAKE, MAESTRO_NO_AWAKE: '1', MAESTRO_HOME: path.join(root, 'home'), FAKE_CALLS: calls, FAKE_BRAIN: JSON.stringify(fake), ...env },
   });
   const lines = fs.readFileSync(calls, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
   const answer = (brain) => fs.readFileSync(path.join(root, 'out', `${brain}.md`), 'utf8');
@@ -183,12 +183,103 @@ test('letters split between two chunks arrive whole', () => {
   assert.equal(r.answer('gemini'), '\u4f60\u597d \u049b\u0430\u043b\u0430\u0439');
 });
 
-test('a brief too long for gemini does not stop astra', () => {
-  const r = ask(setup({ brief: 'x'.repeat(25000) }), ['--brains', 'astra,gemini']);
-  assert.equal(r.code, 1, r.out);
-  assert.match(r.out, /astra: OK/);
-  assert.match(r.out, /gemini: FAILED: .*24000/);
-  assert.equal(r.calls.length, 1);
+test('a long brief reaches gemini whole, in a file it is allowed to open', () => {
+  const s = setup({ brief: `${'x'.repeat(60000)} THE END`, repo: true });
+  for (const mode of [[], ['--read'], ['--work']]) {
+    const r = ask(s, ['--brains', 'gemini', ...mode]);
+    assert.equal(r.code, 0, r.out);
+    const { argv, asked, brief } = r.calls[0];
+    assert.ok(asked.length < 24000);
+    assert.match(asked, /nobody can answer you/);
+    assert.match(brief, /THE END$/);
+    const file = asked.match(/this file: (.+)/)[1];
+    assert.equal(path.resolve(argv[argv.indexOf('--add-dir') + 1]), path.dirname(path.resolve(file)));
+    assert.equal(fs.existsSync(file), false); // cleared away afterwards
+  }
+  assert.equal(git(s.dir, 'status', '--porcelain').stdout, '');
+});
+
+// ---- sending faults back
+
+const faults = (s, text = 'The sum in line 2 is wrong.') => {
+  const file = path.join(s.root, 'faults.md');
+  fs.writeFileSync(file, text);
+  return ['--faults', file];
+};
+
+test('--faults sends the brief, the last answer and the faults back to the same brain', () => {
+  const s = setup();
+  ask(s, ['--brains', 'gemini'], { [GEMINI]: { answer: 'first try' } });
+  ask(s, ['--brains', 'gemini'], { [GEMINI]: { answer: 'second try' } });
+  const r = ask(s, ['--brains', 'gemini', ...faults(s)], { [GEMINI]: { answer: 'fixed' } });
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.calls[0].asked, /Say hello\.[\s\S]*second try[\s\S]*The sum in line 2 is wrong\./);
+  assert.doesNotMatch(r.calls[0].asked, /first try/);
+  assert.equal(r.answer('gemini-3'), 'fixed');
+});
+
+test('--faults needs an earlier answer from that brain and a file with something in it', () => {
+  const s = setup();
+  assert.match(ask(s, ['--brains', 'gemini', ...faults(s)]).out, /REFUSED: .*no earlier answer from gemini/);
+  ask(s, ['--brains', 'gemini']);
+  assert.match(ask(s, ['--brains', 'gemini', ...faults(s, ' ')]).out, /REFUSED: .*--faults/);
+  assert.match(ask(s, ['--brains', 'gemini', '--faults', path.join(s.root, 'none.md')]).out, /REFUSED: .*--faults/);
+});
+
+// ---- who is available
+
+const LIMIT = "You've hit your usage limit. Upgrade to Pro (https://example.com/pro) or try again at Dec 27th, 2026 10:10 AM.\n";
+const USAGE = 'Gemini Models\tWeekly Limit Remaining\t52%\t2026-12-27T11:15:55Z\nGemini Models\tFive Hour Limit Remaining\t91%\t2026-12-24T15:03:56Z\n';
+function status(s, env = {}) {
+  const r = spawnSync(process.execPath, [ASK, '--status'], { cwd: s.dir, encoding: 'utf8', env: { ...process.env, MAESTRO_CODEX: FAKE, MAESTRO_AGY: FAKE, MAESTRO_HOME: path.join(s.root, 'home'), FAKE_USAGE: USAGE, FAKE_CALLS: path.join(s.root, 'none.jsonl'), ...env } });
+  return { code: r.status, out: r.stdout + r.stderr };
+}
+
+test('--status says how much gemini has left and that nothing is known against astra', () => {
+  const r = status(setup());
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /gemini: 52% left/);
+  assert.match(r.out, /astra, sol: no known problem/);
+});
+
+test('--status remembers that a brain hit its limit, until it answers again', () => {
+  const s = setup();
+  ask(s, ['--brains', 'astra'], { [ASTRA]: { exit: 1, stderr: LIMIT } });
+  assert.match(status(s).out, /astra, sol: hit the limit on [\d-]+ [\d:]+ UTC, try again at Dec 27th, 2026 10:10 AM\r?\n/);
+  ask(s, ['--brains', 'sol']);
+  assert.match(status(s).out, /astra, sol: no known problem/);
+});
+
+test('--status names a program that is not installed', () => {
+  const missing = path.join(os.tmpdir(), 'no-such-program.exe');
+  const r = status(setup(), { MAESTRO_AGY: missing, MAESTRO_CODEX: missing });
+  assert.match(r.out, /gemini: not installed/);
+  assert.match(r.out, /astra, sol: not installed/);
+});
+
+test('a limit is remembered even when the error goes on for long', () => {
+  const s = setup();
+  ask(s, ['--brains', 'astra'], { [ASTRA]: { exit: 1, stderr: `usage limit reached, try again in 2.5 hours. ${'detail '.repeat(100)}` } });
+  assert.match(status(s).out, /astra, sol: hit the limit on .*try again in 2\.5 hours\r?\n/);
+});
+
+test('--status says when a program cannot be asked', () => {
+  const broken = path.join(os.tmpdir(), `broken-${process.pid}.mjs`);
+  fs.writeFileSync(broken, "console.error('not signed in'); process.exit(1);");
+  assert.match(status(setup(), { MAESTRO_AGY: broken }).out, /gemini: could not be asked \(not signed in\)/);
+});
+
+test('--work refuses an output folder inside the project', () => {
+  const s = setup({ repo: true });
+  const r = ask(s, ['--brains', 'astra', '--work', '--out', path.join(s.dir, 'out')]);
+  assert.equal(r.code, 2, r.out);
+  assert.match(r.out, /--out must be outside/);
+});
+
+test('a brain that fails for another reason is not remembered as out of limit', () => {
+  const s = setup();
+  ask(s, ['--brains', 'astra'], { [ASTRA]: { exit: 1, stderr: 'network down\n' } });
+  assert.match(status(s).out, /astra, sol: no known problem/);
 });
 
 test('unknown names and Claude brains are refused with a clear reason', () => {

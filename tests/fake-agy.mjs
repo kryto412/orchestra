@@ -20,9 +20,10 @@ for (const [file, content] of Object.entries(step.write ?? {})) {
   fs.mkdirSync(path.dirname(path.resolve(file)), { recursive: true });
   fs.writeFileSync(file, content);
 }
+if (step.remove) fs.rmSync(step.remove, { recursive: true, force: true });
 if (step.commit) {
   spawnSync('git', ['add', '-A']);
-  spawnSync('git', ['commit', '-qm', 'agy']);
+  spawnSync('git', ['commit', '--allow-empty', '-qm', 'agy']);
 }
 if (step.sleep) await new Promise((r) => setTimeout(r, step.sleep));
 if (step.stderr) process.stderr.write(step.stderr);

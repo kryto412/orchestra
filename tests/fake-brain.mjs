@@ -2,10 +2,14 @@
 import fs from 'node:fs';
 
 const argv = process.argv.slice(2);
+if (argv[0] === 'usage') { process.stdout.write(process.env.FAKE_USAGE || ''); process.exit(0); }
 const codex = argv[0] === 'exec';
 const model = argv[argv.indexOf(codex ? '-m' : '--model') + 1];
 const asked = codex ? fs.readFileSync(0, 'utf8') : argv[argv.indexOf('-p') + 1];
-fs.appendFileSync(process.env.FAKE_CALLS, `${JSON.stringify({ argv, asked, cwd: process.cwd(), files: fs.readdirSync('.') })}\n`);
+// A long brief arrives as a file the prompt points to.
+const named = asked.match(/The full brief is in this file: (.+)/)?.[1];
+const brief = named ? fs.readFileSync(named, 'utf8') : asked;
+fs.appendFileSync(process.env.FAKE_CALLS, `${JSON.stringify({ argv, asked, brief, cwd: process.cwd(), files: fs.readdirSync('.') })}\n`);
 const step = JSON.parse(process.env.FAKE_BRAIN || '{}')[model] ?? {};
 if (step.waitFor) for (let i = 0; !fs.readFileSync(process.env.FAKE_CALLS, 'utf8').includes(step.waitFor) && i < 100; i++) await new Promise((r) => setTimeout(r, 50));
 if (step.sleep) await new Promise((r) => setTimeout(r, step.sleep));

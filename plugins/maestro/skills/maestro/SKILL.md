@@ -12,7 +12,10 @@ The user picks the brain. The brain plans **and** produces the result itself. Yo
 
 The first words of the request name it: `astra`, `opus`, `fable`, `gemini`, `sol`, `both` (Opus and Astra), or a list such as `astra+gemini`.
 
-No name given: ask once with clickable options (AskUserQuestion). Put your pick for this task first, marked "(Recommended)", then two others and `both`.
+See who is available first: `node <this skill's folder>/ask.mjs --status`. It shows Gemini's limit, a remembered limit of Astra and Sol, and programs that are not installed.
+
+- **No name given:** ask once with clickable options (AskUserQuestion). Offer only brains that are available, with your pick for this task first, marked "(Recommended)". Name in one line who is out and until when.
+- **The named brain is out:** say so with its reset time, and ask which other one to use, before you write the brief.
 
 | Brain | Pick it for | Cost |
 |---|---|---|
@@ -20,7 +23,7 @@ No name given: ask once with clickable options (AskUserQuestion). Put your pick 
 | `fable` | The hardest reasoning and long work | Paid usage credits on some plans, about 2x Opus |
 | `astra` | Hard logic, a fresh view on Claude's work, saving Claude's limit | ChatGPT limit |
 | `sol` | Routine work on the ChatGPT side | ChatGPT limit, less than Astra |
-| `gemini` | Long drafts, bulk text, lots of code | Google limit |
+| `gemini` | Long drafts, bulk text, very long briefs, lots of code | Google limit |
 | `both` | Choices that are costly to get wrong | Two limits |
 
 ## 2. Write the brief
@@ -65,7 +68,7 @@ node <this skill's folder>/ask.mjs --brains astra --brief <brief file> --out <ne
 ## 4. Check the result
 
 1. Do the "Check" steps from the guide yourself. A brain's "done" or "tests pass" is a claim, not proof.
-2. Something is wrong: send the same brain its result and the exact problem, once. After `--work`, use the same `--out` folder so it may go on from its own edits. Still wrong: tell the user what fails and offer another brain. If the fix run itself fails (limit used up, timeout), deliver the last good answer and name each fault still in it.
+2. Something is wrong: the same brain fixes it, once, before you deliver. Listing faults next to an uncorrected answer is not a fix. Write each fault to a file (where it is, what is wrong, the correct fact with its source), then run the same command again with the same `--brief`, `--out` and mode, plus `--faults <file>`. For Opus or Fable, send the subagent the same three things. Check the new answer again. Still wrong: tell the user what fails and offer another brain. If the fix run itself fails (limit used up, timeout), deliver the last good answer and name each fault still in it.
 3. **Second brain check.** Do it when any of these is true: money, health, law or safety is involved; it is hard to undo; other people will see it published; it touches login, payments or user data; more than 5 files changed. Use a brain from another company (Claude checks Astra or Gemini; Astra checks Claude, or Gemini if Astra cannot). Your own check counts when you are Claude and the brain is not. Give it the brief and the result, not the reasoning, and ask: "Find real problems only, each with where it is and why it matters. Say 'No problems found' if there are none." Confirm each problem yourself, then have the main brain fix the real ones.
 
 **Several brains:** compare the answers. Settle disagreements about facts by looking them up or running them, never by counting votes. Then choose the answer that meets "Done when" best and has the fewest wrong facts: that brain is now the main brain. Deliver its answer whole, with no numbers averaged or parts mixed in, and send faults back to it alone. A good point only the other one made goes under "They disagreed on".
@@ -76,6 +79,7 @@ The result first, in full. Then these lines, one sentence each, leaving out any 
 
 - **Brain:** which one, and which one checked it, if any
 - **Checked:** what you actually ran or looked up
+- **Sent back:** the faults the brain fixed after your check
 - **They disagreed on:** only with several brains
 - **Not sure about:** anything unproven
 

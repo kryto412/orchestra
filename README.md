@@ -1,4 +1,4 @@
-# Orchestra 2.1
+# Orchestra 2.2
 
 A [Claude Code](https://claude.com/claude-code) skill where Gemini writes the code, a script checks it, and failures go back to Gemini instead of using your Claude limit.
 
@@ -6,16 +6,25 @@ A [Claude Code](https://claude.com/claude-code) skill where Gemini writes the co
 |---|---|
 | Approve a short "done looks like this" card | You |
 | Map the code | `explorer` (Haiku) |
-| Write the plan, the check commands and the model choice | Astra (`codex` CLI), or `planner` (Opus) |
+| Write the plan, the check commands and the model choice | Astra (`codex` CLI), `planner` (Opus) or Gemini: you can choose |
 | Write the code | Gemini, up to 3 at once, through the `agy` CLI |
 | Run the checks, send failures back (2 rounds, then one a thinking level up or with Astra) | `orch.mjs` |
-| Review a passed run | Astra |
+| Review a passed run | Astra, or Gemini when Astra cannot |
+| Try once to fix what the review found | The builder |
 | Read the result and the diff | Main Claude session |
 | One hard decision, if still stuck | `advisor` (Opus) |
 
 While it runs, the script stops the computer from sleeping on its own (Windows and macOS). Closing the lid or pressing the power button still puts it to sleep and can cut a run off.
 
 It also keeps a project file (goal, decisions, next step), sends your saved lessons to Gemini, can resume a stopped run, collects screenshots and keeps run statistics (`--stats`).
+
+## New in 2.2
+
+- Every failing check goes back to the builder in one round, not only the first one.
+- When one of the parallel builders is cut off, only that one is tried again, and `--resume` keeps the finished parts.
+- Gemini reviews when Astra is missing or out of limit.
+- What a review finds goes back to the builder once. If that breaks a check, the version that passed is put back.
+- You choose who plans: Astra, Opus or Gemini (`--plan`).
 
 ## Fixed in 2.1.1
 
@@ -39,7 +48,7 @@ Parallel builders, Astra and the extra try use more of your Gemini and ChatGPT l
 - Claude Code with Haiku, Sonnet and Opus
 - Node 20+ and git
 - The [`agy`](https://antigravity.google) CLI, installed and signed in (if it is missing or stops, Claude writes the code itself)
-- Optional: the OpenAI `codex` CLI, signed in, for Astra. Without it Opus plans and there is no review or backup builder
+- Optional: the OpenAI `codex` CLI, signed in, for Astra. Without it Opus or Gemini plans, Gemini reviews, and there is no backup builder
 
 ## Install
 
@@ -90,6 +99,8 @@ In the first two tasks, Orchestra 2.0 was 5 to 10 times slower and no more corre
 - It stops if files outside the plan's list change, but it cannot see changes to ignored files other than root `.env*`.
 - Gemini may hard-code an expected value just to pass a check, so read the diff.
 - Everything `agy` reads is sent to Google and everything `codex` reads is sent to OpenAI, including files outside the project folder. Use only the unmodified CLIs and follow their terms.
+- `agy` has no reliable read-only mode, so when Gemini plans or reviews, the script compares the files before and after and stops if any changed.
+- A Gemini review of Gemini's own code is a weaker check than one by Astra, and the fixes made after a review are not reviewed again.
 - The secret check is a simple pattern match and looks at committed files only; it can miss things.
 - With parallel builders the allowed-files check covers the plan as a whole, not each builder.
 - The script starts only from a clean git commit and reverts nothing unless you run `--undo --yes`.
@@ -105,7 +116,7 @@ A second, separate skill. You pick the main brain for any task, and it plans and
 /maestro both should I rewrite this app or fix it?
 ```
 
-Brains: `opus`, `fable` (Claude), `astra`, `sol` (through `codex`), `gemini` (through `agy`), `both` (Opus and Astra), or a list such as `astra+gemini`. With no name it asks. It has short guides for code, design, writing, study, research, business, media and decisions, and Claude checks the result. The brains outside Claude refuse to start if they could read files that look like they hold keys.
+Brains: `opus`, `fable` (Claude), `astra`, `sol` (through `codex`), `gemini` (through `agy`), `both` (Opus and Astra), or a list such as `astra+gemini`. With no name it asks. It has short guides for code, design, writing, study, research, business, media and decisions, and Claude checks the result. If the check finds faults, the same brain gets them back once (`--faults`). `--status` shows who has limit left before you choose. The brains outside Claude refuse to start if they could read files that look like they hold keys.
 
 ## Coming from 1.x
 
