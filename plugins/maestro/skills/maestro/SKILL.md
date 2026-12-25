@@ -1,7 +1,7 @@
 ---
 name: maestro
-description: Use when the user types /maestro, or names which AI model should lead a task ("use Astra as the brain", "let Fable do this", "ask Gemini", "ask both Opus and Astra", "get two opinions from different models"), on any subject - code, design, writing, study, research, business, video, decisions. Not for ordinary requests that name no model.
-argument-hint: "[astra | opus | fable | gemini | sol | both] <task>"
+description: Use when the user types /maestro, or names which AI model should lead a task ("use Astra as the brain", "let Fable do this", "ask Gemini", "ask both Opus and Astra", "get two opinions from different models"), or asks for the best model to be picked for them ("maestro auto", "pick the best AI for this"), on any subject - code, design, writing, study, research, business, video, decisions. Not for ordinary requests that name no model.
+argument-hint: "[auto | astra | opus | fable | gemini | sol | both] <task>"
 ---
 
 # Maestro
@@ -10,11 +10,17 @@ The user picks the brain. The brain plans **and** produces the result itself. Yo
 
 ## 1. Pick the brain
 
-The first words of the request name it: `astra`, `opus`, `fable`, `gemini`, `sol`, `both` (Opus and Astra), or a list such as `astra+gemini`.
+The first words of the request name it: `astra`, `opus`, `fable`, `gemini`, `sol`, `both` (Opus and Astra), a list such as `astra+gemini`, or `auto`.
+
+**`auto`:** you pick, and ask nothing about brains. Name the kind of task (code, design, writing, study, research, business, media or decisions, the same as the guides) and run `node <this skill's folder>/ask.mjs --pick <kind>`. If you can see how much of the Claude limit is left, add `--claude-left <percent>`. Use the brain after `PICK:` and tell the user in one line which one and why. Go on with section 2, with these differences:
+- The brain fails, or its result is still wrong after its one fix: go on to the next brain in the `Then:` line, once, without asking. Give it the same brief, not the first answer.
+- When you deliver, record how it went for each brain that answered: `ask.mjs --record <kind> <brain> clean` (nothing had to be fixed), `fixed` (right after its fix) or `wrong`. Judge only by your check. Later picks use this.
+
+For every other choice:
 
 See who is available first: `node <this skill's folder>/ask.mjs --status`. It shows Gemini's limit, a remembered limit of Astra and Sol, and programs that are not installed.
 
-- **No name given:** ask once with clickable options (AskUserQuestion). Offer only brains that are available, with your pick for this task first, marked "(Recommended)". Name in one line who is out and until when.
+- **No name given:** ask once with clickable options (AskUserQuestion). Offer only brains that are available, with the one `--pick <kind>` names for this task first, marked "(Recommended)". Name in one line who is out and until when.
 - **The named brain is out:** say so with its reset time, and ask which other one to use, before you write the brief.
 
 | Brain | Pick it for | Cost |

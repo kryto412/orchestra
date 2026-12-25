@@ -57,7 +57,7 @@ Parallel builders, Astra and the extra try use more of your Gemini and ChatGPT l
 /plugin install orchestra-2-0@orchestra
 ```
 
-Or copy `plugins/orchestra-2-0/skills/orchestra-2-0` into `~/.claude/skills/` and the three files in `plugins/orchestra-2-0/agents` into `~/.claude/agents/`.
+Or copy both folders in `plugins/orchestra-2-0/skills` into `~/.claude/skills/` and the files in `plugins/orchestra-2-0/agents` into `~/.claude/agents/`.
 
 Without a `## Model` line the model is `gemini-helium-medium`, and every brief tells Gemini to build only what is listed. `ORCH_MODEL` overrides the plan (`agy models` lists the names).
 
@@ -106,6 +106,18 @@ In the first two tasks, Orchestra 2.0 was 5 to 10 times slower and no more corre
 - The script starts only from a clean git commit and reverts nothing unless you run `--undo --yes`.
 - No savings over plain Claude are claimed: compare `--stats` with your own work.
 
+## Also here: Orchestra Claude
+
+The same idea with only Claude. It comes with the `orchestra-2-0` plugin and needs neither `agy` nor `codex`. Say "use orchestra claude".
+
+- The plan rates each part easy, normal or hard. Haiku, Sonnet or Opus starts on it, up to 3 at once.
+- `referee.mjs` runs each part's check. Only a part that fails moves up to a stronger model, with the failure in its brief.
+- The builders can read and write files but have no terminal. Edits outside the parts being built stop the run.
+- An Opus reviewer that did not write the code reads the changes. What it finds goes back once, and if that breaks a check, the version that passed is put back.
+- It remembers which model passed at which level (`--stats`) and skips a first model that mostly failed there. `--undo` works as above.
+
+It uses only your Claude limit, so for huge work Gemini is easier on it. Your code goes to nobody but Anthropic. The builders cannot test their own code: that is the script's job, and each failure costs another builder.
+
 ## Also here: Maestro
 
 A second, separate skill. You pick the main brain for any task, and it plans and does the work itself:
@@ -116,7 +128,7 @@ A second, separate skill. You pick the main brain for any task, and it plans and
 /maestro both should I rewrite this app or fix it?
 ```
 
-Brains: `opus`, `fable` (Claude), `astra`, `sol` (through `codex`), `gemini` (through `agy`), `both` (Opus and Astra), or a list such as `astra+gemini`. With no name it asks. It has short guides for code, design, writing, study, research, business, media and decisions, and Claude checks the result. If the check finds faults, the same brain gets them back once (`--faults`). `--status` shows who has limit left before you choose. The brains outside Claude refuse to start if they could read files that look like they hold keys.
+Brains: `opus`, `fable` (Claude), `astra`, `sol` (through `codex`), `gemini` (through `agy`), `both` (Opus and Astra), a list such as `astra+gemini`, or `auto`. With no name it asks. `auto` picks by the kind of task, who has limit left and how earlier results went; its starting order is a judgement, not a benchmark. It has short guides for code, design, writing, study, research, business, media and decisions, and Claude checks the result. If the check finds faults, the same brain gets them back once (`--faults`). `--status` shows who has limit left before you choose. The brains outside Claude refuse to start if they could read files that look like they hold keys.
 
 ## Coming from 1.x
 

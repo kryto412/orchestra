@@ -8,12 +8,12 @@
     {
       "name": "orchestra-2-0",
       "source": "./plugins/orchestra-2-0",
-      "description": "Haiku maps, Astra, Opus or Gemini plans, Gemini builds, and a script sends failing checks back."
+      "description": "Haiku maps, Astra, Opus or Gemini plans, Gemini builds, and a script sends failing checks back. Includes orchestra-claude, with only Claude builders."
     },
     {
       "name": "maestro",
       "source": "./plugins/maestro",
-      "description": "Pick the main brain for any task: Astra, Opus, Fable, Gemini, Sol, or several at once."
+      "description": "Pick the main brain for any task: Astra, Opus, Fable, Gemini, Sol, several at once, or let auto pick."
     }
   ]
 }

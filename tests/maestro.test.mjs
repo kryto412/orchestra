@@ -286,3 +286,42 @@ test('unknown names and Claude brains are refused with a clear reason', () => {
   assert.match(ask(setup(), ['--brains', 'banana']).out, /REFUSED: .*astra, sol, gemini/);
   assert.match(ask(setup(), ['--brains', 'opus']).out, /REFUSED: .*inside Claude/);
 });
+
+// ---- picking the brain by itself
+
+function pick(s, args, env = {}) {
+  const r = spawnSync(process.execPath, [ASK, ...args], { cwd: s.dir, encoding: 'utf8', env: { ...process.env, MAESTRO_CODEX: FAKE, MAESTRO_AGY: FAKE, MAESTRO_HOME: path.join(s.root, 'home'), FAKE_USAGE: USAGE, FAKE_CALLS: path.join(s.root, 'none.jsonl'), ...env } });
+  return { code: r.status, out: r.stdout + r.stderr };
+}
+
+test('--pick names one brain for the kind of task, then the ones to fall back on', () => {
+  const r = pick(setup(), ['--pick', 'decisions']);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /PICK: astra\r?\nThen: opus, gemini/);
+  assert.match(pick(setup(), ['--pick', 'code']).out, /PICK: opus/);
+});
+
+test('--pick leaves out brains without limit or program, and never picks fable', () => {
+  const s = setup();
+  ask(s, ['--brains', 'astra'], { [ASTRA]: { exit: 1, stderr: LIMIT } });
+  const r = pick(s, ['--pick', 'decisions']);
+  assert.match(r.out, /PICK: opus\r?\nThen: gemini\r?\nOut: astra \(hit the limit/);
+  assert.doesNotMatch(r.out, /fable/);
+  assert.match(pick(setup(), ['--pick', 'research'], { MAESTRO_AGY: path.join(os.tmpdir(), 'no-such.exe') }).out, /PICK: opus[\s\S]*Out: gemini \(not installed\)/);
+});
+
+test('--pick saves the Claude limit when little of it is left', () => {
+  assert.match(pick(setup(), ['--pick', 'code', '--claude-left', '10']).out, /PICK: astra\r?\nThen: gemini, opus/);
+});
+
+test('--pick learns from recorded results', () => {
+  const s = setup();
+  for (let i = 0; i < 4; i++) assert.equal(pick(s, ['--record', 'decisions', 'astra', 'wrong']).code, 0);
+  assert.match(pick(s, ['--pick', 'decisions']).out, /PICK: opus\r?\nThen: gemini, astra/);
+  assert.match(pick(s, ['--pick', 'business']).out, /PICK: astra/);
+});
+
+test('--pick and --record refuse words they do not know', () => {
+  assert.equal(pick(setup(), ['--pick', 'cooking']).code, 2);
+  assert.match(pick(setup(), ['--record', 'code', 'opus', 'great']).out, /REFUSED: .*clean, fixed or wrong/);
+});

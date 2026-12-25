@@ -2,6 +2,8 @@
 // Maestro: give one brief to one or more brains outside Claude and save what each answers.
 // Usage: node ask.mjs --brains astra,gemini --brief FILE --out FOLDER [--effort low|medium|high|xhigh] [--read | --work] [--minutes N] [--faults FILE] [--allow-secrets]
 //        node ask.mjs --status   who is installed and has limit left
+//        node ask.mjs --pick KIND [--claude-left PERCENT]   the best brain for that kind of task that is free now
+//        node ask.mjs --record KIND BRAIN clean|fixed|wrong   how it went, so the next pick is better
 //   default  the brain sees only the brief (it runs in an empty folder)
 //   --read   it may read the current folder
 //   --faults sends a brain its last answer from --out again, with what is wrong with it
@@ -21,7 +23,22 @@ const BRAINS = {
 };
 const LEVELS = ['low', 'medium', 'high', 'xhigh'];
 const MAX_AGY = 24000; // agy takes its brief on the command line (about 32k characters on Windows): a longer one goes in a file
-const LIMITS = path.join(process.env.MAESTRO_HOME || path.join(os.homedir(), '.claude', 'maestro'), 'limits.json');
+const HOME = process.env.MAESTRO_HOME || path.join(os.homedir(), '.claude', 'maestro');
+const LIMITS = path.join(HOME, 'limits.json');
+const HISTORY = path.join(HOME, 'history.jsonl');
+// Who to try first for each kind of task. A starting guess: recorded results move the order.
+const KINDS = {
+  code: ['opus', 'astra', 'gemini'],
+  design: ['opus', 'gemini', 'astra'],
+  writing: ['opus', 'gemini', 'astra'],
+  study: ['gemini', 'opus', 'astra'],
+  research: ['gemini', 'opus', 'astra'],
+  business: ['astra', 'opus', 'gemini'],
+  media: ['opus', 'gemini', 'astra'],
+  decisions: ['astra', 'opus', 'gemini'],
+};
+const GRADES = { clean: 1, fixed: 0.5, wrong: 0 };
+const LOW = { gemini: 10, claude: 15 }; // percent of the limit under which a brain is not picked first
 const OUT_OF_LIMIT = /usage limit|quota|RESOURCE_EXHAUSTED|\b429\b|credits balance/i;
 const IS_WIN = process.platform === 'win32';
 const KEY = /-----BEGIN [A-Z ]*PRIVATE KEY-----|\bAKIA[0-9A-Z]{16}\b|\bsk-[A-Za-z0-9_-]{20,}|\bAIza[0-9A-Za-z_-]{35}|\bgh[pousr]_[A-Za-z0-9]{36}|\b\d{8,10}:AA[A-Za-z0-9_-]{33}/;
@@ -93,21 +110,67 @@ function rememberLimit(cli, message) {
   } catch { /* only a hint for next time */ }
 }
 
-function status() {
-  for (const cli of ['codex', 'agy']) {
-    const names = Object.keys(BRAINS).filter((b) => BRAINS[b].cli === cli).join(', ');
+// What is known about each program: { names, text } and whether its brains can work now.
+function availability() {
+  return ['codex', 'agy'].map((cli) => {
+    const names = Object.keys(BRAINS).filter((b) => BRAINS[b].cli === cli);
     const [bin, ...first] = command(cli);
     const r = spawnSync(bin, [...first, cli === 'agy' ? 'usage' : '--version'], { encoding: 'utf8', timeout: 60000, input: '', windowsHide: true });
     const left = cli === 'agy' ? [...(r.stdout || '').matchAll(/Gemini[^\n]*?(\d+)%/g)].map((m) => Number(m[1])) : [];
     const hit = limits()[cli];
     // No limit lasts longer than a week.
     const recent = hit && Date.now() - Date.parse(hit.at) < 7 * 24 * 60 * 60 * 1000;
-    if (r.error?.code === 'ENOENT') console.log(`${names}: not installed`);
-    else if (left.length) console.log(`${names}: ${Math.min(...left)}% left`);
-    else if (recent) console.log(`${names}: hit the limit on ${hit.at.slice(0, 16).replace('T', ' ')} UTC, ${hit.message}`);
-    else if (r.error || r.status !== 0) console.log(`${names}: could not be asked (${(r.error?.message || r.stderr || r.stdout || `exit code ${r.status}`).trim().split('\n')[0].slice(0, 160)})`);
-    else console.log(`${names}: no known problem (its limit cannot be read)`);
-  }
+    if (r.error?.code === 'ENOENT') return { names, free: false, text: 'not installed' };
+    if (left.length) return { names, free: Math.min(...left) >= LOW.gemini, text: `${Math.min(...left)}% left` };
+    if (recent) return { names, free: false, text: `hit the limit on ${hit.at.slice(0, 16).replace('T', ' ')} UTC, ${hit.message}` };
+    if (r.error || r.status !== 0) return { names, free: false, text: `could not be asked (${(r.error?.message || r.stderr || r.stdout || `exit code ${r.status}`).trim().split('\n')[0].slice(0, 160)})` };
+    return { names, free: true, text: 'no known problem (its limit cannot be read)' };
+  });
+}
+
+function status() {
+  for (const { names, text } of availability()) console.log(`${names.join(', ')}: ${text}`);
+}
+
+function history() {
+  try {
+    return fs.readFileSync(HISTORY, 'utf8').split('\n').flatMap((line) => {
+      try { return line.trim() ? [JSON.parse(line)] : []; } catch { return []; }
+    });
+  } catch { return []; }
+}
+
+function knownKind(kind) {
+  if (!Object.hasOwn(KINDS, kind ?? '')) throw new Refuse(`the kind is one of ${Object.keys(KINDS).join(', ')}`);
+  return kind;
+}
+
+function record(kind, brain, grade) {
+  knownKind(kind);
+  if (!KINDS[kind].includes(brain)) throw new Refuse(`the brain is one of ${KINDS[kind].join(', ')}`);
+  if (!Object.hasOwn(GRADES, grade ?? '')) throw new Refuse('the result is clean, fixed or wrong');
+  fs.mkdirSync(HOME, { recursive: true });
+  fs.appendFileSync(HISTORY, `${JSON.stringify({ date: new Date().toISOString(), kind, brain, grade })}\n`);
+  console.log(`Recorded: ${brain}, ${kind}, ${grade}`);
+}
+
+function pick(kind, claudeLeft) {
+  const order = KINDS[knownKind(kind)];
+  const rows = history().filter((row) => row.kind === kind);
+  // The starting order counts as three earlier results, so one lucky or bad run does not turn it around.
+  const score = (brain) => {
+    const mine = rows.filter((row) => row.brain === brain).slice(-20);
+    const start = 0.9 - 0.1 * order.indexOf(brain);
+    return (3 * start + mine.reduce((sum, row) => sum + (GRADES[row.grade] ?? 0), 0)) / (3 + mine.length);
+  };
+  const out = new Map(availability().filter((a) => !a.free).flatMap((a) => a.names.map((name) => [name, a.text])));
+  const saveClaude = claudeLeft !== null && claudeLeft < LOW.claude;
+  const free = order.filter((b) => !out.has(b))
+    .sort((a, b) => (saveClaude ? (a === 'opus') - (b === 'opus') : 0) || score(b) - score(a));
+  console.log(`PICK: ${free[0]}`);
+  if (free.length > 1) console.log(`Then: ${free.slice(1).join(', ')}`);
+  for (const b of order.filter((name) => out.has(name))) console.log(`Out: ${b} (${out.get(b)})`);
+  if (rows.length) console.log(`From ${rows.length} recorded ${kind} results and the starting order`);
 }
 
 // Files in this folder that could hold a password or key, including ones git ignores.
@@ -258,8 +321,17 @@ async function callBrain(name, o, brief) {
 }
 
 async function main() {
-  if (process.argv.includes('--status')) { status(); return 0; }
-  const o = options(process.argv.slice(2));
+  const argv = process.argv.slice(2);
+  if (argv[0] === '--status') { status(); return 0; }
+  if (argv[0] === '--record') { record(...argv.slice(1)); return 0; }
+  if (argv[0] === '--pick') {
+    const at = argv.indexOf('--claude-left');
+    const left = at < 0 ? null : Number(argv[at + 1] || NaN);
+    if (Number.isNaN(left)) throw new Refuse('--claude-left needs a percentage');
+    pick(argv[1], left);
+    return 0;
+  }
+  const o = options(argv);
   const brief = fs.readFileSync(o.brief, 'utf8').trim();
   if (!brief) throw new Refuse('the brief is empty');
   if (KEY.test(`${brief}\n${o.faults || ''}`)) throw new Refuse('the brief or the faults hold what looks like a key or password: take it out');

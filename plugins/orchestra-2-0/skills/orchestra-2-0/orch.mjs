@@ -16,16 +16,16 @@ const FAMILIES = { helium: 'gemini-helium', hydrogen: 'gemini-4-hydrogen' };
 const MAX_PARTS = 3;
 const LOW_LIMIT = 25; // percent of the Gemini limit: warn below this
 const NO_LIMIT = 5; // and do not start Gemini below this
-const MAX_PROMPT = 24000; // Windows limits a command line to about 32k characters
+export const MAX_PROMPT = 24000; // Windows limits a command line to about 32k characters
 const IS_WIN = process.platform === 'win32';
-const HOME = process.env.ORCH_HOME || path.join(os.homedir(), '.claude', 'orchestra');
-const PLAN = '.orchestra/plan.md';
+export const HOME = process.env.ORCH_HOME || path.join(os.homedir(), '.claude', 'orchestra');
+export const PLAN = '.orchestra/plan.md';
 const MAP = '.orchestra/map.md';
 const RUN = '.orchestra/run.json';
-const LAST = '.orchestra/last.json';
+export const LAST = '.orchestra/last.json';
 const STATUS = '.orchestra/status.json';
-const REPORT = '.orchestra/report.md';
-const REVIEW = '.orchestra/review.md';
+export const REPORT = '.orchestra/report.md';
+export const REVIEW = '.orchestra/review.md';
 const BRIEF = '.orchestra/brief.md';
 const THINKER = 'gemini-helium-high'; // when Gemini plans or reviews
 const RULES = 'Edit only the files listed under "## Files". Do not open .env files or anything with secrets. Do not run git commands. Do not install packages or download anything. Build only the behaviour listed: no extra features or options, and a few focused tests per feature.';
@@ -47,7 +47,7 @@ export function stronger(model) {
   return next ? `${match[1]}-${next}` : null;
 }
 
-const cleanPath = (file) => file.replace(/\s+\([^)]*\)$/, '').replace(/\\/g, '/').replace(/^\.\//, '');
+export const cleanPath = (file) => file.replace(/\s+\([^)]*\)$/, '').replace(/\\/g, '/').replace(/^\.\//, '');
 
 export function parsePlan(text) {
   const sections = {};
@@ -125,7 +125,7 @@ export function alertCommand(platform, result) {
   return ['powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script]];
 }
 
-function alertUser(result) {
+export function alertUser(result) {
   const command = !process.env.ORCH_NO_ALERT && alertCommand(process.platform, result);
   if (!command) return;
   const child = spawn(command[0], command[1], { stdio: 'ignore', windowsHide: true, detached: true });
@@ -133,17 +133,17 @@ function alertUser(result) {
   child.unref();
 }
 
-class Refuse extends Error {}
+export class Refuse extends Error {}
 
-function git(...args) {
+export function git(...args) {
   const r = spawnSync('git', args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
   if (r.status !== 0) throw new Refuse(`git ${args[0]} failed: ${(r.stderr || '').trim()}`);
   return r.stdout;
 }
 
-const head = () => git('rev-parse', 'HEAD').trim();
+export const head = () => git('rev-parse', 'HEAD').trim();
 
-const hash = (file) => {
+export const hash = (file) => {
   try {
     return crypto.createHash('sha1').update(fs.readFileSync(file)).digest('hex');
   } catch {
@@ -152,19 +152,19 @@ const hash = (file) => {
 };
 
 // Files git reports as changed or new, plus root .env files, which git usually ignores.
-function snapshot() {
+export function snapshot() {
   const files = git('status', '--porcelain', '-z', '--untracked-files=all', '--no-renames')
     .split('\0').filter(Boolean).map((entry) => entry.slice(3));
   files.push(...fs.readdirSync('.').filter((f) => f.startsWith('.env') && fs.statSync(f).isFile()));
   return new Map(files.filter((f) => !f.startsWith('.orchestra/')).map((f) => [f, hash(f)]));
 }
 
-const changedBetween = (before, after) =>
+export const changedBetween = (before, after) =>
   [...new Set([...before.keys(), ...after.keys()])].filter((f) => before.get(f) !== after.get(f));
 
 // Windows file names ignore case.
-const fold = (name) => (IS_WIN ? name.toLowerCase() : name);
-const allowed = (file, list) => list.map(fold).some((entry) => (entry.endsWith('/') ? fold(file).startsWith(entry) : fold(file) === entry));
+export const fold = (name) => (IS_WIN ? name.toLowerCase() : name);
+export const allowed = (file, list) => list.map(fold).some((entry) => (entry.endsWith('/') ? fold(file).startsWith(entry) : fold(file) === entry));
 
 function killTree(child) {
   if (IS_WIN) spawnSync('taskkill', ['/pid', String(child.pid), '/T', '/F']);
@@ -270,7 +270,7 @@ function secretFiles() {
 }
 
 // Runs every check, so one fix round can deal with all the failures. After one that hangs, the rest are skipped.
-async function runChecks(checks) {
+export async function runChecks(checks) {
   const timeout = Number(process.env.ORCH_CHECK_TIMEOUT_MS) || 5 * 60 * 1000;
   const failed = [];
   for (const command of checks) {
@@ -301,7 +301,7 @@ async function takeScreenshots(shots, since) {
   return { images, failed };
 }
 
-function lessons() {
+export function lessons() {
   const project = path.basename(process.cwd()).toLowerCase();
   let text = '';
   try { text = fs.readFileSync(path.join(HOME, 'lessons.md'), 'utf8'); } catch { return []; }
@@ -372,7 +372,7 @@ function status() {
 }
 
 // Puts back what the last run changed. Without --yes it only says what it would do.
-function undo(yes) {
+export function undo(yes) {
   if (git('rev-parse', '--show-prefix').trim()) throw new Refuse('run this from the project root');
   if (!fs.existsSync(LAST)) throw new Refuse('nothing to undo: no finished run here');
   const last = JSON.parse(fs.readFileSync(LAST, 'utf8'));
@@ -407,12 +407,12 @@ function writeReport({ result, reason, plan, state, builtBy, minutes, review }) 
   ].join('\n\n'));
 }
 
-const read = (file) => {
+export const read = (file) => {
   if (!fs.existsSync(file)) throw new Refuse(`missing ${file}`);
   return fs.readFileSync(file, 'utf8');
 };
 
-function exclude() {
+export function exclude() {
   const file = git('rev-parse', '--git-path', 'info/exclude').trim();
   const text = fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
   if (text.split(/\r?\n/).includes('.orchestra/')) return;
@@ -420,11 +420,13 @@ function exclude() {
   fs.writeFileSync(file, `${text}${text && !text.endsWith('\n') ? '\n' : ''}.orchestra/\n`);
 }
 
+export const onlySyntax = (c) => /^\s*(node\s+(--check|-c)\b|python3?\s+-m\s+py_compile\b|(npx\s+)?tsc\b.*--noEmit)/.test(c);
+
 function checkedPlan(planText) {
   const plan = parsePlan(planText);
   if (!plan.files.length) throw new Refuse(`${PLAN} lists nothing under "## Files"`);
   if (!plan.checks.length) throw new Refuse(`${PLAN} lists nothing under "## Checks"`);
-  if (plan.checks.every((c) => /^\s*(node\s+(--check|-c)\b|python3?\s+-m\s+py_compile\b|(npx\s+)?tsc\b.*--noEmit)/.test(c))) {
+  if (plan.checks.every(onlySyntax)) {
     throw new Refuse('every check only reads the syntax or types: add one that runs the code');
   }
   if (plan.model !== null && !geminiModel(plan.model)) {
@@ -438,7 +440,7 @@ function checkedPlan(planText) {
   return plan;
 }
 
-function refuseDirty() {
+export function refuseDirty() {
   if (git('status', '--porcelain', '--untracked-files=all').trim()) throw new Refuse('uncommitted changes: commit first, that is the checkpoint');
 }
 
