@@ -24,7 +24,7 @@ Do these yourself, and ask before anything destructive: database schema or migra
 2. **Lessons:** read `~/.claude/orchestra/lessons.md`, lines for this project or `all`.
 3. **Ask** 1-3 multiple-choice questions if the request is unclear.
 4. **Done card:** show a few lines: what the user will see, what is left out, and any example they gave, in their own words or files. Wait for their approval. Copy it unchanged into every brief below.
-5. **Checkpoint:** commit, or ask the user to (ask before `git init`). The tree must be clean.
+5. **Checkpoint:** the tree must be clean. If it is not, show the files and the commit message and commit only after the user's yes, or ask them to commit. Ask before `git init` too.
 6. **Explorer:** send the done card and what to locate. Save its reply to `.orchestra/map.md`. Skip only when there is no code yet or `graphify-out/` answers; then write `Skipped: <why>` in that file.
 7. **Planner:** the user may name who plans: `astra`, `opus` or `gemini`. No name: Astra, which saves Claude's limit. Fill in the brief in [references/planner-brief.md](references/planner-brief.md) and save it to `.orchestra/brief.md`.
    - **Astra or Gemini:** run from the project root `node <this skill's folder>/orch.mjs --plan astra` (or `gemini`). It saves and checks `.orchestra/plan.md`.
