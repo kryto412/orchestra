@@ -128,7 +128,7 @@ A second, separate skill. You pick the main brain for any task, and it plans and
 /maestro both should I rewrite this app or fix it?
 ```
 
-Brains: `opus`, `fable` (Claude), `astra`, `sol` (through `codex`), `gemini` (through `agy`), `both` (Opus and Astra), a list such as `astra+gemini`, or `auto`. With no name it asks. `auto` picks by the kind of task, who has limit left and how earlier results went; its starting order is a judgement, not a benchmark. It has short guides for code, design, writing, study, research, business, media and decisions, and Claude checks the result. If the check finds faults, the same brain gets them back once (`--faults`). `--status` shows who has limit left before you choose. The brains outside Claude refuse to start if they could read files that look like they hold keys.
+Brains: `opus`, `fable` (Claude), `astra`, `sol` (through `codex`), `gemini` (through `agy`), `both` (Opus and Astra), a list such as `astra+gemini`, or `auto`. With no name it uses `auto`, which picks by the kind of task, who has limit left and how earlier results went; its starting order is a judgement, not a benchmark. It has short guides for code, design, writing, study, research, business, media and decisions, and Claude checks the result. Huge code jobs (about 10+ files or 800+ new lines) go to Orchestra if it is installed. If the check finds faults, the same brain gets them back once (`--faults`). `--status` shows who has limit left before you choose. The brains outside Claude refuse to start if they could read files that look like they hold keys.
 
 ## Coming from 1.x
 
