@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Maestro: give one brief to one or more brains outside Claude and save what each answers.
 // Usage: node ask.mjs --brains astra,gemini --brief FILE --out FOLDER [--effort low|medium|high|xhigh] [--read | --work] [--minutes N] [--faults FILE] [--allow-secrets]
+//        node ask.mjs --workflow auto|mixed|claude|codex|gemini [--claude-left PERCENT]
 //        node ask.mjs --status   who is installed and has limit left
 //        node ask.mjs --pick KIND [--claude-left PERCENT]   the best brain for that kind of task that is free now
 //        node ask.mjs --record KIND BRAIN clean|fixed|wrong   how it went, so the next pick is better
@@ -154,7 +155,7 @@ function record(kind, brain, grade) {
   console.log(`Recorded: ${brain}, ${kind}, ${grade}`);
 }
 
-function pick(kind, claudeLeft) {
+function pick(kind, claudeLeft, workflow = false) {
   const order = KINDS[knownKind(kind)];
   const rows = history().filter((row) => row.kind === kind);
   // The starting order counts as three earlier results, so one lucky or bad run does not turn it around.
@@ -167,6 +168,7 @@ function pick(kind, claudeLeft) {
   const saveClaude = claudeLeft !== null && claudeLeft < LOW.claude;
   const free = order.filter((b) => !out.has(b))
     .sort((a, b) => (saveClaude ? (a === 'opus') - (b === 'opus') : 0) || score(b) - score(a));
+  if (workflow) return free[0];
   console.log(`PICK: ${free[0]}`);
   if (free.length > 1) console.log(`Then: ${free.slice(1).join(', ')}`);
   for (const b of order.filter((name) => out.has(name))) console.log(`Out: ${b} (${out.get(b)})`);
@@ -324,6 +326,24 @@ async function main() {
   const argv = process.argv.slice(2);
   if (argv[0] === '--status') { status(); return 0; }
   if (argv[0] === '--record') { record(...argv.slice(1)); return 0; }
+  if (argv[0] === '--workflow') {
+    const routes = {
+      mixed: '2-0', claude: 'claude', opus: 'claude', fable: 'claude',
+      codex: 'codex', astra: 'codex', sol: 'codex', gemini: 'gemini',
+    };
+    let choice = argv[1]?.toLowerCase();
+    if (choice === 'auto') {
+      const left = argv.length === 2 ? null : Number(argv[3]?.trim() || NaN);
+      if (left !== null && (argv.length !== 4 || argv[2] !== '--claude-left' ||
+          !Number.isFinite(left) || left < 0 || left > 100))
+        throw new Refuse('Expected --claude-left with a percentage from 0 to 100');
+      choice = pick('code', left, true);
+    } else if (argv.length !== 2 || !Object.hasOwn(routes, choice)) {
+      throw new Refuse('Choose one workflow: auto, mixed, claude, codex or gemini');
+    }
+    console.log(`WORKFLOW: orchestra-${routes[choice]}`);
+    return 0;
+  }
   if (argv[0] === '--pick') {
     const at = argv.indexOf('--claude-left');
     const left = at < 0 ? null : Number(argv[at + 1] || NaN);

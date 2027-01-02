@@ -1,6 +1,6 @@
 {
   "name": "orchestra",
-  "description": "Gemini builds, a script checks, Claude judges",
+  "description": "Checked coding workflows for Claude, Gemini, Codex and mixed teams, plus Maestro routing.",
   "owner": {
     "name": "kryto412"
   },
@@ -8,12 +8,12 @@
     {
       "name": "orchestra-2-0",
       "source": "./plugins/orchestra-2-0",
-      "description": "Haiku maps, Astra, Opus or Gemini plans, Gemini builds, and a script sends failing checks back. Includes orchestra-claude, with only Claude builders."
+      "description": "Choose Claude, Gemini, Codex or mixed Orchestra for checked builds, retries and review."
     },
     {
       "name": "maestro",
       "source": "./plugins/maestro",
-      "description": "Pick the main brain for any task: Astra, Opus, Fable, Gemini, Sol, several at once, or let auto pick."
+      "description": "Choose a brain for everyday work or route large builds to an Orchestra workflow automatically or by name."
     }
   ]
 }

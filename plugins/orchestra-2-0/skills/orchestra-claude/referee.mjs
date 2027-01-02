@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// Orchestra Claude: the referee between Claude builders. It never calls a model itself.
+// Single-provider Orchestra referee. It never calls a model itself.
 // It says which builder to start with which model, then checks what came back.
-// Usage, from the project root: node referee.mjs [--cut ID,ID] | --stats | --undo [--yes]
+// Usage, from the project root: node referee.mjs [--provider claude|gemini|codex] [--cut ID,ID] | --stats | --undo [--yes]
 // Call it once to start, then again each time ALL the builders it asked for are back, until it prints RESULT.
 // Exit codes: 0 go on or passed, 1 still failing, 2 refused to start, 4 stopped.
 import { spawnSync } from 'node:child_process';
@@ -12,14 +12,26 @@ import {
   lessons, onlySyntax, read, refuseDirty, runChecks, snapshot, undo,
 } from '../orchestra-2-0/orch.mjs';
 
-const STATE = '.orchestra/claude.json';
+const argv = process.argv.slice(2);
+const selector = argv.indexOf('--provider');
+const provider = selector < 0 ? 'claude' : argv[selector + 1];
+const profiles = {
+  claude: ['haiku', 'sonnet', 'opus', 'opus'],
+  codex: ['gpt-6-luna', 'gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-6.3-astra'],
+  gemini: ['gemini-helium-low', 'gemini-helium-medium', 'gemini-helium-high', 'gemini-helium-xhigh'],
+};
+const STATE = `.orchestra/${provider}.json`;
 const BRIEFS = '.orchestra/briefs';
 const DIFF = '.orchestra/diff.txt';
 const KEPT = '.orchestra/passed'; // copies of the version that passed, while a review fix is tried
-const BUILDS = path.join(HOME, 'claude-builds.jsonl');
+const BUILDS = path.join(HOME, `${provider}-builds.jsonl`);
 const AT_ONCE = 3;
 // Which model gets each try. After the last one the part has failed.
-const LADDER = { easy: ['haiku', 'sonnet', 'opus'], normal: ['sonnet', 'opus', 'opus'], hard: ['opus', 'opus'], whole: ['sonnet', 'opus'], review: ['opus'] };
+const [light, standard, strong, peak] = Object.hasOwn(profiles, provider) ? profiles[provider] : [];
+const LADDER = {
+  easy: [light, standard, strong], normal: [standard, strong, peak],
+  hard: [strong, peak], whole: [standard, peak], review: [strong],
+};
 
 const RULES = [
   'You are a builder. Nobody can answer questions: pick the most sensible reading and say so in one line.',
@@ -149,7 +161,7 @@ function save(state) {
 }
 
 function saveLast(state) {
-  fs.writeFileSync(LAST, JSON.stringify({ checkpoint: state.checkpoint, existing: state.existing, files: Object.fromEntries(state.files.map((f) => [f, hash(f)])) }));
+  fs.writeFileSync(LAST, JSON.stringify({ provider, checkpoint: state.checkpoint, existing: state.existing, files: Object.fromEntries(state.files.map((f) => [f, hash(f)])) }));
 }
 
 function start() {
@@ -188,7 +200,7 @@ function finish(state, result, code, { reason, failures, review } = {}) {
   const by = state.jobs.filter((j) => j.tried.length).map((j) => `${j.id}: ${j.tried.join(' > ')}`);
   const list = (items) => items.map((i) => `- ${i}`).join('\n') || '- none';
   fs.writeFileSync(REPORT, `${[
-    '# Orchestra Claude run', `Result: ${result}${reason ? ` (${reason})` : ''}`, `## Asked for\n${state.plan.card || '(the plan has no done card)'}`,
+    `# Orchestra ${provider} run`, `Result: ${result}${reason ? ` (${reason})` : ''}`, `## Asked for\n${state.plan.card || '(the plan has no done card)'}`,
     `## Files changed\n${list(state.files)}`, `## Checked by\n${list(allChecks(state))}`, `## Who built what\n${list(by)}`, `${minutes} minutes`,
     ...(review ? [`Review: ${review}`] : []),
   ].join('\n\n')}\n`);
@@ -224,7 +236,7 @@ function askReview(state) {
   Object.assign(state, { step: 'review', batch: [], before: [...snapshot()] });
   save(state);
   console.log('All checks pass.');
-  console.log(`REVIEW | opus | ${file}`);
+  console.log(`REVIEW | ${LADDER.review[0]} | ${file}`);
   console.log(`Save the reviewer's reply unchanged to ${REVIEW}, then run this script again.`);
   return 0;
 }
@@ -258,7 +270,7 @@ const extraJob = (state, id, task) => {
 function readReview(state) {
   if (!fs.existsSync(REVIEW) || !fs.readFileSync(REVIEW, 'utf8').trim()) return askReview(state);
   const found = fs.readFileSync(REVIEW, 'utf8').trim();
-  if (/^skipped\b/i.test(found)) return finish(state, 'PASSED', 0, { review: found.split('\n')[0] });
+  if (/^skipped\b/i.test(found)) throw new Refuse('Review skipped. Save a completed review in .orchestra/review.md and resume.');
   if (/^\W*no (real )?problems found\W*$/i.test(found)) return finish(state, 'PASSED', 0, { review: 'no problems found' });
   keep(state);
   state.step = 'fix';
@@ -336,14 +348,27 @@ function undoRun(yes) {
 }
 
 async function main(argv) {
+  if (!Object.hasOwn(profiles, provider) || selector !== argv.lastIndexOf('--provider') ||
+      argv.some(arg => arg.startsWith('--provider='))) {
+    throw new Refuse('Use --provider claude, codex or gemini once');
+  }
   if (argv.includes('--stats')) { stats(); return 0; }
   if (git('rev-parse', '--show-prefix').trim()) throw new Refuse('run this from the project root');
+  // The plan, review and checkpoint belong to one active workflow at a time.
+  for (const other of [...Object.keys(profiles), 'run']) {
+    if (other !== provider && fs.existsSync(`.orchestra/${other}.json`))
+      throw new Refuse(`Finish or undo the active ${other === 'run' ? 'mixed' : other} workflow first`);
+  }
+  if (argv.includes('--undo') && !fs.existsSync(STATE) && fs.existsSync(LAST)) {
+    const last = JSON.parse(fs.readFileSync(LAST, 'utf8'));
+    if (last.provider && last.provider !== provider) throw new Refuse(`Use --provider ${last.provider} to undo`);
+  }
   if (argv.includes('--undo')) { undoRun(argv.includes('--yes')); return 0; }
   const at = argv.indexOf('--cut');
   return next(at < 0 ? [] : (argv[at + 1] || '').split(',').map((s) => s.trim()).filter(Boolean));
 }
 
-main(process.argv.slice(2)).then(
+main(argv).then(
   (code) => { process.exitCode = code; },
   (error) => {
     console.log(`RESULT: STOPPED\nReason: ${error instanceof Refuse ? error.message : error.stack}`);

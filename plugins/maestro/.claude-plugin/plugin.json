@@ -1,7 +1,7 @@
 {
   "name": "maestro",
-  "version": "1.3.0",
-  "description": "Pick the main brain for any task: Astra, Opus, Fable, Gemini, Sol, several at once, or auto. It plans and does the work, and the result gets checked.",
+  "version": "1.4.0",
+  "description": "Choose a brain for everyday work or route large builds to an Orchestra workflow automatically or by name.",
   "author": {
     "name": "kryto412"
   }

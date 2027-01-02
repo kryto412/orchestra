@@ -1,4 +1,21 @@
-# Orchestra 2.2
+# Orchestra 2.4
+
+Choose a workflow for a coding job. All four use local checks. Maestro 1.4 can select a workflow for large builds or follow a direct request.
+
+| Request | Workflow | Planning, builders and review |
+|---|---|---|
+| Orchestra Claude | `orchestra-claude` | Claude with Haiku, Sonnet and Opus |
+| Orchestra Gemini | `orchestra-gemini` | Gemini Helium through Antigravity |
+| Orchestra Codex | `orchestra-codex` | Codex with Luna, Sol and Astra, plus optional Terra for visual inspection |
+| Orchestra mixed | `orchestra-2-0` | Original cross-provider workflow below |
+
+For a fully single-provider run, start in the matching host. Installing the Claude Code plugin only registers skills in Claude Code. For Codex or Gemini, keep the checkout intact and ask the matching host to follow [Codex instructions](plugins/orchestra-2-0/skills/orchestra-codex/SKILL.md) or [Gemini instructions](plugins/orchestra-2-0/skills/orchestra-gemini/SKILL.md) by path. Both need Git, Node, the sibling skill folders and access to the listed models. A host already sees any request you send it. Strict workflows pause if the host or model is unavailable.
+
+The single-provider skills share one referee. It prints assignments for the host, checks changes and remembers results separately for each provider. Skipped reviews pause for a real reply. Run only one workflow at a time per checkout. See the [plan and recovery guide](plugins/orchestra-2-0/skills/orchestra-claude/workflow.md).
+
+Preview Maestro's choice from the repository root with `node plugins/maestro/skills/maestro/ask.mjs --workflow auto`. Auto assumes a Claude host and checks available CLIs. Replace auto with `mixed`, `claude`, `gemini` or `codex` to select directly without checking other providers. Previewing a workflow does not start a build.
+
+## Mixed Orchestra
 
 A [Claude Code](https://claude.com/claude-code) skill where Gemini writes the code, a script checks it, and failures go back to Gemini instead of using your Claude limit.
 

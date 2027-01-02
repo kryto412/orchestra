@@ -1,7 +1,7 @@
 ---
 name: maestro
 description: Use when the user types /maestro, or names which AI model should lead a task ("use Astra as the brain", "let Fable do this", "ask Gemini", "ask both Opus and Astra", "get two opinions from different models"), or asks for the best model to be picked for them ("maestro auto", "pick the best AI for this"), on any subject - code, design, writing, study, research, business, video, decisions. Sends huge code jobs to Orchestra. Not for ordinary requests that name no model.
-argument-hint: "[auto | astra | opus | fable | gemini | sol | both] <task>"
+argument-hint: "[auto | mixed | claude | codex | astra | opus | fable | gemini | sol | both] <task>"
 ---
 
 # Maestro
@@ -10,10 +10,12 @@ The brain plans **and** produces the result itself. You are the stage manager: g
 
 ## 1. Size, then brain
 
-**Huge code job** (about 10+ files to change, or 800+ new lines; if unsure, look at the project once, briefly): tell the user in one line, load the Orchestra skill and follow it instead of this one. No `--pick`, no brief. Orchestra not installed: say so and go on below.
-- `orchestra-2-0` normally. A named `astra`, `opus` or `gemini` is its planner; for `fable`, `sol` or several, ask which planner to use instead.
-- `orchestra-claude` only when the code must not go to Google or OpenAI, or Gemini and Astra are both confirmed out. A low or unreadable limit is not "out".
-- Its review counts as the second brain check below only if another company's brain did it. If privacy rules that out, tell the user nobody independent checked it.
+**Orchestra routing.** Explicit requests for mixed Orchestra or a provider-only coding workflow take priority at any size. For large implementation jobs (about 10+ changed files or 800+ new lines), route before making a brief. Keep read-only comparisons and requests for several opinions on the normal multi-brain path below.
+
+- For a single choice, run `node "<this skill's folder>/ask.mjs" --workflow CHOICE`. Use `mixed` for the original Orchestra, `claude`, `codex` or `gemini` for a provider, or the named brain. These choices never probe other providers. A named brain selects its provider and should lead if available. Explain that workers can use other models within that provider. If the user requires one exact model throughout, stay with that model instead.
+- With no choice, use `--workflow auto`. Add `--claude-left PERCENT` when known. This uses code history, the CLI availability checks and quota signals. It assumes a Claude lead session. When sharing is restricted, bypass auto and select only the permitted provider. If providers conflict, ask before sharing anything.
+- Read the name after `WORKFLOW:`, tell the user the choice and follow that skill. End Maestro's own workflow here, including its cross-provider second opinion. For strict runs use the matching native host. If the host or skill is unavailable, give the exact skill and host needed and pause. Never send the project to an alternative provider without approval.
+- Record the actual lead's result with `--record code BRAIN clean|fixed|wrong` when the outcome and lead are known and supported. Do not record interrupted runs.
 
 **Everything else:** the first words name the brain: `astra`, `opus`, `fable`, `gemini`, `sol`, `both` (Opus and Astra), a list such as `astra+gemini`, or `auto`. No name means `auto`.
 

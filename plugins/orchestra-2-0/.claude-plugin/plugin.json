@@ -1,7 +1,7 @@
 {
   "name": "orchestra-2-0",
-  "version": "2.3.0",
-  "description": "Orchestra 2.2: Haiku maps the code, Astra, Opus or Gemini plans, up to 3 Gemini builders work at once, and a script runs the checks and sends failures back until they pass. Also orchestra-claude: the same idea with only Claude builders.",
+  "version": "2.4.0",
+  "description": "Choose Claude, Gemini, Codex or mixed Orchestra for checked builds, retries and review.",
   "author": {
     "name": "kryto412"
   }
