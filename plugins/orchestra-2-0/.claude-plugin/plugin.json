@@ -1,6 +1,6 @@
 {
   "name": "orchestra-2-0",
-  "version": "2.4.0",
+  "version": "2.4.1",
   "description": "Choose Claude, Gemini, Codex or mixed Orchestra for checked builds, retries and review.",
   "author": {
     "name": "kryto412"

@@ -1,6 +1,6 @@
 {
   "name": "maestro",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Choose a brain for everyday work or route large builds to an Orchestra workflow automatically or by name.",
   "author": {
     "name": "kryto412"

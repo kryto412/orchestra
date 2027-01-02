@@ -173,9 +173,9 @@ function killTree(child) {
   }
 }
 
-function runProcess(command, args, { timeout, shell = false, input = null }) {
+function runProcess(command, args, { timeout, shell = false, input = null, env = process.env }) {
   return new Promise((resolve) => {
-    const options = { shell, stdio: [input === null ? 'ignore' : 'pipe', 'pipe', 'pipe'], detached: !IS_WIN };
+    const options = { env, shell, stdio: [input === null ? 'ignore' : 'pipe', 'pipe', 'pipe'], detached: !IS_WIN };
     const child = shell ? spawn(command, options) : spawn(command, args, options);
     let stdout = '';
     let stderr = '';
@@ -230,19 +230,26 @@ function codexScript() {
   return fs.existsSync(script) ? script : null;
 }
 
-async function callAstra(prompt, level, sandbox, out) {
+const callAstra = (prompt, level, sandbox, out) => callCodex(prompt, level, sandbox, out, ASTRA);
+
+export async function callCodex(prompt, level, sandbox, out, model) {
   const bin = codexScript();
-  const args = ['exec', '-m', ASTRA, '-c', `model_reasoning_effort=${level}`, '--sandbox', sandbox, '-o', out, '-'];
+  if (!bin) return { problem: 'Codex CLI is not installed or disabled', tokens: 0 };
+  const args = ['exec', '-m', model, '-c', `model_reasoning_effort=${level}`, '--sandbox', sandbox, '-o', out, '-'];
   const [command, argv] = /\.m?js$/.test(bin) ? [process.execPath, [bin, ...args]] : [bin, args];
   const timeout = Number(process.env.ORCH_AGY_TIMEOUT_MS) || 21 * 60 * 1000;
   fs.rmSync(out, { force: true });
   // On stdin, so its length does not matter.
-  const r = await runProcess(command, argv, { timeout, input: `${DELEGATED}\n\n${prompt}` });
+  const env = { ...process.env };
+  // The npm CLI has its own Windows sandbox helpers. It is not the registered desktop core.
+  if (IS_WIN && !env.ORCH_CODEX) delete env.CODEX_WINDOWS_REGISTERED_CORE;
+  const r = await runProcess(command, argv, { timeout, env, input: `${DELEGATED}\n\n${prompt}` });
   const used = `${r.stdout}\n${r.stderr}`.match(/tokens used\s*\r?\n\s*([\d,]+)/i);
   let problem = null;
-  if (r.error) problem = `astra could not start: ${r.error.message}`;
-  else if (r.timedOut) problem = 'astra timed out';
-  else if (r.code !== 0) problem = `astra failed: ${(r.stderr || r.stdout).trim().slice(-300)}`;
+  const name = model === ASTRA ? 'astra' : model;
+  if (r.error) problem = `${name} could not start: ${r.error.message}`;
+  else if (r.timedOut) problem = `${name} timed out`;
+  else if (r.code !== 0) problem = `${name} failed: ${(r.stderr || r.stdout).trim().slice(-300)}`;
   return { tokens: used ? Number(used[1].replace(/,/g, '')) : 0, problem };
 }
 

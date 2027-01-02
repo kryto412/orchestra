@@ -13,6 +13,15 @@ Use gpt-6.3-astra for planning when available. Follow [the shared run guide](../
 node "<skill-folder>/../orchestra-claude/referee.mjs" --provider codex
 ```
 
-Use Codex helpers with the exact model printed by the referee. If unavailable, pass the brief on stdin to `codex exec -m MODEL --sandbox workspace-write -` for builds or `codex exec -m MODEL --sandbox read-only -` for review. Capture only the final reviewer answer. Use Luna for easy work, Sol for normal work and Astra for hard work and review as scheduled. For visual inspection use Terra (`gpt-6.1-terra`) if available within Codex. Keep its findings separate from the code review.
+For each assignment use the installed worker from the project root. Pass the exact model and brief path printed by the referee as separate arguments. On Windows the worker launches the standalone npm CLI with its own sandbox helpers.
+
+```text
+node "<skill-folder>/worker.mjs" build MODEL "BRIEF"
+node "<skill-folder>/worker.mjs" review MODEL "BRIEF"
+```
+
+Builds use workspace-write. Reviews use read-only. Save only a successful review's stdout to `.orchestra/review.md`. A zero exit code means the model answered. Run the referee again to verify the actual files and checks. Never copy suggested code from a reply to make a failed edit appear successful.
+
+Use Luna for easy work, Sol for normal work and Astra for hard work and review as scheduled. For visual inspection use Terra (`gpt-6.1-terra`) if available within Codex. Keep its findings separate from the code review.
 
 If a requested model cannot run or the provider hits quota, pause and report the blocked job. Never impersonate a completed builder or switch providers.

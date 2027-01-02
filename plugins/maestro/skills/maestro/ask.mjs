@@ -227,9 +227,9 @@ function command(cli) {
   return IS_WIN && fs.existsSync(script) ? [process.execPath, script] : ['codex'];
 }
 
-function runProcess([bin, ...args], { cwd, input, timeout }) {
+function runProcess([bin, ...args], { cwd, input, timeout, env }) {
   return new Promise((resolve) => {
-    const child = spawn(bin, args, { cwd, stdio: ['pipe', 'pipe', 'pipe'], detached: !IS_WIN, windowsHide: true });
+    const child = spawn(bin, args, { cwd, env, stdio: ['pipe', 'pipe', 'pipe'], detached: !IS_WIN, windowsHide: true });
     let stdout = '';
     let stderr = '';
     let timedOut = false;
@@ -290,7 +290,11 @@ async function callBrain(name, o, brief) {
   } else {
     args = ['-p', asked, '--model', `${model}-${o.effort}`, '--output-format', 'json', '--print-timeout', `${Math.ceil(o.minutes * 60)}s`, '--disable-slash-commands', ...(long ? ['--add-dir', desk] : [])];
   }
-  const r = await runProcess([...command(cli), ...args], { cwd, input: cli === 'codex' ? asked : '', timeout: o.minutes * 60 * 1000 });
+  const bin = command(cli);
+  const env = { ...process.env };
+  // Only the standalone Windows npm CLI needs its own sandbox provisioning.
+  if (IS_WIN && cli === 'codex' && !env.MAESTRO_CODEX && bin[0] === process.execPath) delete env.CODEX_WINDOWS_REGISTERED_CORE;
+  const r = await runProcess([...bin, ...args], { cwd, env, input: cli === 'codex' ? asked : '', timeout: o.minutes * 60 * 1000 });
 
   let answer = '';
   let tokens = 0;
